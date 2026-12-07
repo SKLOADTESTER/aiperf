@@ -1,0 +1,46 @@
+services:
+  # 1. Ollama LLM 추론 서버 (로컬 GPU)
+  ollama:
+    image: ollama/ollama:latest
+    container_name: ollama
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama-data:/root/.ollama
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    restart: unless-stopped
+
+  # 2. MLflow 웹 대시보드 서버
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:latest
+    container_name: mlflow-server
+    ports:
+      - "5000:5000"
+    environment:
+      - MLFLOW_SERVER_ALLOWED_HOSTS=*
+    command: mlflow server --host 0.0.0.0 --port 5000
+    restart: unless-stopped
+
+  # 3. AIPerf 클라이언트
+  aiperf:
+    image: python:3.11-slim
+    container_name: aiperf
+    working_dir: /workspace
+    volumes:
+      - ./artifacts:/workspace/artifacts
+    environment:
+      - PYTHONUNBUFFERED=1
+      - GIT_PYTHON_REFRESH=quiet
+    command: tail -f /dev/null
+    depends_on:
+      - ollama
+      - mlflow
+
+volumes:
+  ollama-data:

@@ -1,0 +1,26 @@
+# 의존성 / 빌드 산출물
+node_modules/
+offline-bundle/dist/
+offline-bundle/*.zip
+offline-bundle/build.log
+
+# 실행 결과 · 로그 · 캐시
+artifacts/
+results/
+logs/
+mlflow_data/
+hf_cache/
+*.log
+
+# 개인 실행 상태 · 민감 정보 (레코딩에는 쿠키/토큰이 들어갈 수 있음)
+control-panel/data/runtime-settings.json
+control-panel/data/schedules.json
+control-panel/data/recorded-configs/*
+!control-panel/data/recorded-configs/.gitkeep
+.env
+.claude/settings.local.json
+
+# OS / 에디터
+Thumbs.db
+.DS_Store
+.vscode/

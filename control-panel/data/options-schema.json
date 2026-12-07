@@ -1,0 +1,3515 @@
+[
+  {
+    "category": "Endpoint",
+    "options": [
+      {
+        "flags": [
+          "--model-names",
+          "--model",
+          "-m"
+        ],
+        "primary": "--model-names",
+        "type": "list",
+        "choices": null,
+        "default": "[]",
+        "help": "Model name(s) to be benchmarked. Can be a comma-separated list or a single model name.",
+        "example": "--model-names value1 --model-names value2",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--model-selection-strategy"
+        ],
+        "primary": "--model-selection-strategy",
+        "type": "select",
+        "choices": [
+          "round-robin",
+          "random",
+          "weighted"
+        ],
+        "default": "round-robin",
+        "help": "When multiple models are specified, this is how a specific model should be assigned to a prompt. round_robin: nth prompt in the list gets assigned to n-mod len(models). random: assignment is uniformly random",
+        "example": "--model-selection-strategy round-robin",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--custom-endpoint",
+          "--endpoint"
+        ],
+        "primary": "--custom-endpoint",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Set a custom API endpoint path (e.g., /v1/custom, /my-api/chat). By default, endpoints follow OpenAI-compatible paths like /v1/chat/completions. Use this option to override the default path for non-standard API implementations.",
+        "example": "--custom-endpoint /v1/custom, /my-api/chat",
+        "exampleSource": "help-text"
+      },
+      {
+        "flags": [
+          "--endpoint-type"
+        ],
+        "primary": "--endpoint-type",
+        "type": "select",
+        "choices": [
+          "chat",
+          "cohere-rankings",
+          "completions",
+          "responses",
+          "messages",
+          "chat-embeddings",
+          "embeddings",
+          "hf-tei-rankings",
+          "huggingface-generate",
+          "image-generation",
+          "image-edit",
+          "video-generation",
+          "image-retrieval",
+          "nim-embeddings",
+          "nim-rankings",
+          "solido-rag",
+          "raw",
+          "template"
+        ],
+        "default": "chat",
+        "help": "The API endpoint type to benchmark. Determines request/response format and supported features. Common types: chat (multi-modal conversations), embeddings (vector generation), completions (text completion). See enum documentation for all supported endpoint types.",
+        "example": "--endpoint-type chat",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--streaming"
+        ],
+        "primary": "--streaming",
+        "type": "boolean",
+        "choices": null,
+        "default": "False",
+        "help": "Enable streaming responses. When enabled, the server streams tokens incrementally as they are generated. Automatically disabled if the selected endpoint type does not support streaming. Enables measurement of time-to-first-token (TTFT) and inter-token latency (ITL) metrics.",
+        "example": "--streaming",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--url",
+          "-u"
+        ],
+        "primary": "--url",
+        "type": "list-default",
+        "choices": null,
+        "default": "['http://localhost:8000']",
+        "help": "Base URL(s) of the API server(s) to benchmark. Multiple URLs can be specified for load balancing across multiple instances (e.g., --url http://server1:8000 --url http://server2:8000). The endpoint path is automatically appended based on --endpoint-type (e.g., /v1/chat/completions for chat). URLs that do not include a scheme (no ://) have http:// prepended automatically.",
+        "example": "--url http://server1:8000 --url http://server2:8000",
+        "exampleSource": "help-text"
+      },
+      {
+        "flags": [
+          "--url-strategy"
+        ],
+        "primary": "--url-strategy",
+        "type": "select",
+        "choices": [
+          "round-robin"
+        ],
+        "default": "round-robin",
+        "help": "Strategy for selecting URLs when multiple --url values are provided. 'round_robin' (default): distribute requests evenly across URLs in sequential order.",
+        "example": "--url-strategy round-robin",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--request-timeout-seconds"
+        ],
+        "primary": "--request-timeout-seconds",
+        "type": "number",
+        "choices": null,
+        "default": "21600",
+        "help": "Maximum time in seconds to wait for each HTTP request to complete, including connection establishment, request transmission, and response receipt. Applies to both streaming and non-streaming requests. Requests exceeding this timeout are cancelled and recorded as failures.",
+        "example": "--request-timeout-seconds 21600",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--wait-for-model-timeout"
+        ],
+        "primary": "--wait-for-model-timeout",
+        "type": "number",
+        "choices": null,
+        "default": "0.0",
+        "help": "Seconds to wait for endpoint readiness before benchmarking (0 = skip). Sends a real inference request to verify the model is loaded and can generate output.",
+        "example": "--wait-for-model-timeout 0.0",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--wait-for-model-mode"
+        ],
+        "primary": "--wait-for-model-mode",
+        "type": "select",
+        "choices": [
+          "models",
+          "inference",
+          "both"
+        ],
+        "default": "inference",
+        "help": "How readiness probes the endpoint: 'models' checks /v1/models, 'inference' sends a canned one-token inference request, and 'both' runs the models check before inference.",
+        "example": "--wait-for-model-mode models",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--wait-for-model-interval"
+        ],
+        "primary": "--wait-for-model-interval",
+        "type": "number",
+        "choices": null,
+        "default": "5.0",
+        "help": "Seconds between endpoint readiness probe attempts.",
+        "example": "--wait-for-model-interval 5.0",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--api-key"
+        ],
+        "primary": "--api-key",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "API authentication key for the endpoint. When provided, automatically included in request headers as Authorization: Bearer <api_key>.",
+        "example": "--api-key <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--transport",
+          "--transport-type"
+        ],
+        "primary": "--transport",
+        "type": "select",
+        "choices": [
+          "http"
+        ],
+        "default": null,
+        "help": "Transport protocol to use for API requests. If not specified, auto-detected from the URL scheme (http/https -> TransportType.HTTP). Currently supports http transport using aiohttp with connection pooling, TCP optimization, and Server-Sent Events (SSE) for streaming. Explicit override rarely needed.",
+        "example": "--transport http",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--use-legacy-max-tokens"
+        ],
+        "primary": "--use-legacy-max-tokens",
+        "type": "boolean",
+        "choices": null,
+        "default": "False",
+        "help": "Use the legacy 'max_tokens' field instead of 'max_completion_tokens' in request payloads. The OpenAI API now prefers 'max_completion_tokens', but some older APIs or implementations may require 'max_tokens'.",
+        "example": "--use-legacy-max-tokens",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--use-server-token-count"
+        ],
+        "primary": "--use-server-token-count",
+        "type": "boolean",
+        "choices": null,
+        "default": "False",
+        "help": "Use server-reported token counts from API usage fields instead of client-side tokenization. When enabled, tokenizers are still loaded (needed for dataset generation) but tokenizer.encode() is not called for computing metrics. Token count fields will be None if the server does not provide usage information. For OpenAI-compatible streaming endpoints (chat/completions), stream_options.include_usage is automatically configured when this flag is enabled.",
+        "example": "--use-server-token-count",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--connection-reuse-strategy"
+        ],
+        "primary": "--connection-reuse-strategy",
+        "type": "select",
+        "choices": [
+          "pooled",
+          "never",
+          "sticky-user-sessions"
+        ],
+        "default": "pooled",
+        "help": "Transport connection reuse strategy. 'pooled' (default): connections are pooled and reused across all requests. 'never': new connection for each request, closed after response. 'sticky-user-sessions': connection persists across turns of a multi-turn conversation, closed on final turn (enables sticky load balancing).",
+        "example": "--connection-reuse-strategy pooled",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--download-video-content"
+        ],
+        "primary": "--download-video-content",
+        "type": "boolean",
+        "choices": null,
+        "default": "False",
+        "help": "For video generation endpoints, download the video content after generation completes. When enabled, request latency includes the video download time. When disabled (default), only generation time is measured.",
+        "example": "--download-video-content",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--request-content-type"
+        ],
+        "primary": "--request-content-type",
+        "type": "select",
+        "choices": [
+          "application/json",
+          "multipart/form-data"
+        ],
+        "default": null,
+        "help": "Content type for request body serialization. By default, requests are sent as 'application/json'. Set to 'multipart/form-data' for servers that require form-encoded requests (e.g., vLLM video generation endpoints).",
+        "example": "--request-content-type vLLM video generation endpoints",
+        "exampleSource": "help-text"
+      },
+      {
+        "flags": [
+          "--session-header"
+        ],
+        "primary": "--session-header",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "HTTP header name used to carry the per-session affinity identifier. When set, replaces the default X-Correlation-ID header with the provided name (e.g., --session-header X-Session-ID).",
+        "example": "--session-header X-Session-ID",
+        "exampleSource": "help-text"
+      },
+      {
+        "flags": [
+          "--uuid-and-strip"
+        ],
+        "primary": "--uuid-and-strip",
+        "type": "boolean",
+        "choices": null,
+        "default": "False",
+        "help": "Enable AIPerf-managed image stripping for vLLM's multimodal processor cache. Dataset-authored image UUIDs, including UUID-only cache references, always pass through on the chat endpoint; this flag only strips repeated content after AIPerf observes it in the same session. Automatic stripping supports only single_turn datasets with session_id-grouped rows; multi_turn is rejected. The server cache must cover the working set, and requests in a session must reach a replica that retains earlier UUIDs.",
+        "example": "--uuid-and-strip",
+        "exampleSource": "generated"
+      }
+    ]
+  },
+  {
+    "category": "Input",
+    "options": [
+      {
+        "flags": [
+          "--extra-inputs"
+        ],
+        "primary": "--extra-inputs",
+        "type": "list",
+        "choices": null,
+        "default": "[]",
+        "help": "Additional input parameters to include in every API request payload. Specify as key:value pairs (e.g., --extra-inputs temperature:0.7 top_p:0.9) or as JSON string (e.g., '{\"temperature\": 0.7}'). These parameters are merged with request-specific inputs and sent directly to the endpoint API.",
+        "example": "--extra-inputs temperature:0.7 top_p:0.9",
+        "exampleSource": "help-text"
+      },
+      {
+        "flags": [
+          "--header",
+          "-H"
+        ],
+        "primary": "--header",
+        "type": "list",
+        "choices": null,
+        "default": "[]",
+        "help": "Custom HTTP headers to include with every request. Specify as Header:Value pairs (e.g., --header X-Custom-Header:value) or as JSON string. Can be specified multiple times. Useful for custom authentication, tracking, or API-specific requirements. Combined with auto-generated headers (e.g., Authorization from --api-key).",
+        "example": "--header X-Custom-Header:value",
+        "exampleSource": "help-text"
+      },
+      {
+        "flags": [
+          "--input-file"
+        ],
+        "primary": "--input-file",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Path to file or directory containing benchmark dataset. Required when using --custom-dataset-type. Supported formats depend on dataset type: JSONL for single_turn/multi_turn, JSONL for mooncake_trace/bailian_trace (timestamped traces), Parquet for baseten_trace, directories for random_pool. File is parsed according to --custom-dataset-type specification.",
+        "example": "--input-file <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--public-dataset"
+        ],
+        "primary": "--public-dataset",
+        "type": "select",
+        "choices": [
+          "exgentic-v2",
+          "exgentic",
+          "sharegpt",
+          "aimo",
+          "mmstar",
+          "mmvu",
+          "vision-arena",
+          "llava-onevision",
+          "aimo-aime",
+          "aimo-numina-cot",
+          "aimo-numina-1-5",
+          "spec-bench",
+          "spec_al_gsm8k",
+          "spec-al-math500",
+          "spec-al-humaneval",
+          "spec-al-mbpp",
+          "spec-al-mtbench",
+          "instruct-coder",
+          "blazedit_5k",
+          "blazedit_10k",
+          "librispeech",
+          "voxpopuli",
+          "gigaspeech",
+          "ami",
+          "spgispeech",
+          "semianalysis-cc-traces-weka",
+          "semianalysis-cc-traces-weka-no-subagents",
+          "semianalysis-cc-traces-weka-with-subagents",
+          "semianalysis_cc_traces_weka_with_subagents_256k",
+          "semianalysis-cc-traces-weka-with-subagents-060226",
+          "semianalysis_cc_traces_weka_with_subagents_060226_256k",
+          "semianalysis-cc-traces-weka-with-subagents-060526",
+          "semianalysis_cc_traces_weka_with_subagents_060526_256k",
+          "semianalysis-cc-traces-weka-with-subagents-060826",
+          "semianalysis_cc_traces_weka_with_subagents_060826_256k",
+          "semianalysis-cc-traces-weka-061326",
+          "semianalysis_cc_traces_weka_061326_256k",
+          "semianalysis-cc-traces-weka-061526",
+          "semianalysis_cc_traces_weka_061526_256k",
+          "semianalysis-cc-traces-weka-062126",
+          "semianalysis_cc_traces_weka_062126_256k",
+          "weka-hf"
+        ],
+        "default": null,
+        "help": "Pre-configured public dataset to download and use for benchmarking (e.g., sharegpt). AIPerf automatically downloads and parses these datasets. Mutually exclusive with --custom-dataset-type. Run aiperf plugins public_dataset_loader to list available datasets. Use --hf-subset to override the HuggingFace subset/config for HF-backed datasets.",
+        "example": "--public-dataset sharegpt",
+        "exampleSource": "help-text"
+      },
+      {
+        "flags": [
+          "--hf-subset"
+        ],
+        "primary": "--hf-subset",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "HuggingFace dataset subset/config name to override the plugin default (e.g. sharegpt4o). Only applies when using --public-dataset with a HuggingFace-backed loader. Takes priority over the subset defined in the plugin registry.",
+        "example": "--hf-subset sharegpt4o",
+        "exampleSource": "help-text"
+      },
+      {
+        "flags": [
+          "--hf-weka-dataset"
+        ],
+        "primary": "--hf-weka-dataset",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "HuggingFace dataset repo for the generic Weka loader (e.g. semianalysisai/cc-traces-weka-061526). Passing this auto-selects --public-dataset weka_hf, so the repo flag works on its own; setting it alongside any other --public-dataset or --custom-dataset-type is an error. Pinned Weka public dataset aliases keep their registry-defined repo names.",
+        "example": "--hf-weka-dataset semianalysisai/cc-traces-weka-061526",
+        "exampleSource": "help-text"
+      },
+      {
+        "flags": [
+          "--dataset-filter"
+        ],
+        "primary": "--dataset-filter",
+        "type": "list",
+        "choices": null,
+        "default": "[]",
+        "help": "Dataset-specific filter in key=value form. Repeat for multiple filters. Only supported by public datasets that declare filter support.",
+        "example": "--dataset-filter value1 --dataset-filter value2",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--custom-dataset-type"
+        ],
+        "primary": "--custom-dataset-type",
+        "type": "select",
+        "choices": [
+          "burst-gpt-trace",
+          "bailian-trace",
+          "baseten-trace",
+          "mooncake-trace",
+          "raw-payload",
+          "inputs-json",
+          "dag-jsonl",
+          "sagemaker-data-capture",
+          "multi-turn",
+          "random-pool",
+          "single-turn",
+          "speed-bench-qualitative",
+          "speed-bench-coding",
+          "speed-bench-humanities",
+          "speed-bench-math",
+          "speed-bench-multilingual",
+          "speed-bench-qa",
+          "speed-bench-rag",
+          "speed-bench-reasoning",
+          "speed-bench-roleplay",
+          "speed-bench-stem",
+          "speed-bench-summarization",
+          "speed-bench-writing",
+          "speed_bench_throughput_1k",
+          "speed_bench_throughput_2k",
+          "speed_bench_throughput_8k",
+          "speed_bench_throughput_16k",
+          "speed_bench_throughput_32k",
+          "speed_bench_throughput_1k_low_entropy",
+          "speed_bench_throughput_1k_mixed",
+          "speed_bench_throughput_1k_high_entropy",
+          "speed_bench_throughput_2k_low_entropy",
+          "speed_bench_throughput_2k_mixed",
+          "speed_bench_throughput_2k_high_entropy",
+          "speed_bench_throughput_8k_low_entropy",
+          "speed_bench_throughput_8k_mixed",
+          "speed_bench_throughput_8k_high_entropy",
+          "speed_bench_throughput_16k_low_entropy",
+          "speed_bench_throughput_16k_mixed",
+          "speed_bench_throughput_16k_high_entropy",
+          "speed_bench_throughput_32k_low_entropy",
+          "speed_bench_throughput_32k_mixed",
+          "speed_bench_throughput_32k_high_entropy",
+          "weka-trace"
+        ],
+        "default": null,
+        "help": "Format specification for custom dataset provided via --input-file. Determines parsing logic and expected file structure. Options: single_turn (JSONL with single exchanges), multi_turn (JSONL with conversation history), mooncake_trace/bailian_trace/baseten_trace (timestamped trace files), random_pool (directory of reusable prompts; when using random_pool, --conversation-num defaults to 100 if not specified; batch sizes > 1 sample each modality independently from a flat pool and do not preserve per-entry associations - use single_turn if paired modalities must stay together). Requires --input-file. Mutually exclusive with --public-dataset.",
+        "example": "--custom-dataset-type burst-gpt-trace",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--ignore-trace-delays"
+        ],
+        "primary": "--ignore-trace-delays",
+        "type": "boolean",
+        "choices": null,
+        "default": "False",
+        "help": "Strip per-turn timestamps and inter-turn delays from trace datasets at load time. With this flag, Turn.timestamp and Turn.delay are emitted as None so concurrency / request-rate timing modes dispatch turns back-to-back instead of reproducing the recorded user think-time gaps. No effect under --fixed-schedule (timestamps drive that mode before they could be ignored -- combine with --no-fixed-schedule if you want both behaviors).",
+        "example": "--ignore-trace-delays",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--use-think-time-only"
+        ],
+        "primary": "--use-think-time-only",
+        "type": "boolean",
+        "choices": null,
+        "default": "False",
+        "help": "For weka_trace inputs, emit Turn.delay using only the recorded per-request think_time (client-side delay before each request) instead of the full t_curr - t_prev inter-request delta. Compresses replay wall time against zero-latency mocks because the recorded api_time portion of each gap is dropped. Mirrors kv-cache-tester's default --timing-strategy think-only. Falls back to the full delta for turns whose recorded think_time is null. Mutually exclusive with --ignore-trace-delays. No effect on non-weka trace loaders.",
+        "example": "--use-think-time-only",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--max-context-length"
+        ],
+        "primary": "--max-context-length",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Maximum peak prompt+output context length (tokens) per Weka root trace. Weka loaders (--custom-dataset-type weka_trace or a weka --public-dataset) drop whole traces whose recorded peak exceeds this ceiling at load time (filter-then-cap before --num-dataset-entries). Not a DatasetManager tokenize filter; rejected for non-Weka formats.",
+        "example": "--max-context-length <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--dataset-sampling-strategy"
+        ],
+        "primary": "--dataset-sampling-strategy",
+        "type": "select",
+        "choices": [
+          "random",
+          "sequential",
+          "shuffle"
+        ],
+        "default": null,
+        "help": "Strategy for selecting entries from dataset during benchmarking. sequential: Iterate through dataset in order, wrapping to start after end. random: Randomly sample with replacement (entries may repeat before all are used). shuffle: Shuffle dataset and iterate without replacement, re-shuffling after exhaustion. Default behavior depends on dataset type (e.g., sequential for traces, shuffle for synthetic).",
+        "example": "--dataset-sampling-strategy sequential for traces, shuffle for synthetic",
+        "exampleSource": "help-text"
+      },
+      {
+        "flags": [
+          "--allow-dataset-wrap",
+          "--no-allow-dataset-wrap"
+        ],
+        "primary": "--allow-dataset-wrap",
+        "type": "boolean",
+        "choices": null,
+        "default": "False",
+        "help": "Allow weka/agentic replay to wrap (reuse distinct eligible traces across concurrency lanes) when concurrency exceeds the loaded pool. Defaults to False: over-subscription fails unless wrapping is explicitly enabled or an active --cache-bust target already keeps repeated-trace traffic distinct.",
+        "example": "--allow-dataset-wrap",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--random-seed"
+        ],
+        "primary": "--random-seed",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Random seed for deterministic data generation. When set, makes synthetic prompts, sampling, delays, and other random operations reproducible across runs. Essential for A/B testing and debugging. Uses system entropy if not specified. Initialized globally at config creation.",
+        "example": "--random-seed <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--trace-session-sample-ratio"
+        ],
+        "primary": "--trace-session-sample-ratio",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Fraction of trace sessions to keep for replay, sampled whole-session to preserve multi-turn integrity; deterministic when --random-seed is set. Only supported by the baseten_trace loader.",
+        "example": "--trace-session-sample-ratio <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--config",
+          "-f"
+        ],
+        "primary": "--config",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Path to a YAML configuration file. CLI flags override values from the config file.",
+        "example": "--config <value>",
+        "exampleSource": "generated"
+      }
+    ]
+  },
+  {
+    "category": "Fixed Schedule",
+    "options": [
+      {
+        "flags": [
+          "--fixed-schedule"
+        ],
+        "primary": "--fixed-schedule",
+        "type": "boolean",
+        "choices": null,
+        "default": "False",
+        "help": "Run requests according to timestamps specified in the input dataset. When enabled, AIPerf replays the exact timing pattern from the dataset. This mode is automatically enabled for trace datasets.",
+        "example": "--fixed-schedule",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--no-fixed-schedule"
+        ],
+        "primary": "--no-fixed-schedule",
+        "type": "boolean",
+        "choices": null,
+        "default": "False",
+        "help": "Suppress the automatic switch to fixed-schedule mode for trace datasets that carry per-record timestamps. By default a trace input (e.g. mooncake_trace) with timestamps in the first record auto-promotes the profiling phase to fixed_schedule. Pass --no-fixed-schedule to keep the user-selected timing mode (e.g. concurrency, request_rate) and ignore the trace timestamps.",
+        "example": "--no-fixed-schedule mooncake_trace",
+        "exampleSource": "help-text"
+      },
+      {
+        "flags": [
+          "--fixed-schedule-auto-offset"
+        ],
+        "primary": "--fixed-schedule-auto-offset",
+        "type": "boolean",
+        "choices": null,
+        "default": "False",
+        "help": "Automatically normalize timestamps in fixed schedule by shifting all timestamps so the first timestamp becomes 0. When enabled, benchmark starts immediately with the timing pattern preserved. When disabled, timestamps are used as absolute offsets from benchmark start. Mutually exclusive with --fixed-schedule-start-offset.",
+        "example": "--fixed-schedule-auto-offset",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--fixed-schedule-start-offset"
+        ],
+        "primary": "--fixed-schedule-start-offset",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Start offset in milliseconds for fixed schedule replay. Skips all requests before this timestamp, allowing benchmark to start from a specific point in the trace. Requests at exactly the start offset are included. Useful for analyzing specific time windows. Mutually exclusive with --fixed-schedule-auto-offset. Must be ≤ --fixed-schedule-end-offset if both specified.",
+        "example": "--fixed-schedule-start-offset <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--fixed-schedule-end-offset"
+        ],
+        "primary": "--fixed-schedule-end-offset",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "End offset in milliseconds for fixed schedule replay. Stops issuing requests after this timestamp, allowing benchmark of specific trace subsets. Requests at exactly the end offset are included. Defaults to last timestamp in dataset. Must be ≥ --fixed-schedule-start-offset if both specified.",
+        "example": "--fixed-schedule-end-offset <value>",
+        "exampleSource": "generated"
+      }
+    ]
+  },
+  {
+    "category": "Goodput",
+    "options": [
+      {
+        "flags": [
+          "--goodput"
+        ],
+        "primary": "--goodput",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Specify service level objectives (SLOs) for goodput as space-separated 'KEY:VALUE' pairs, where KEY is a metric tag and VALUE is a number in the metric's display unit (falls back to its base unit if no display unit is defined). Examples: 'request_latency:250' (ms), 'inter_token_latency:10' (ms), output_token_throughput_per_user:600 (tokens/s). Only metrics applicable to the current endpoint/config are considered. For more context on the definition of goodput, refer to DistServe paper: https://arxiv.org/pdf/2401.09670 and the blog: https://hao-ai-lab.github.io/blogs/distserve",
+        "example": "--goodput <value>",
+        "exampleSource": "generated"
+      }
+    ]
+  },
+  {
+    "category": "Output",
+    "options": [
+      {
+        "flags": [
+          "--output-artifact-dir",
+          "--artifact-dir"
+        ],
+        "primary": "--output-artifact-dir",
+        "type": "string",
+        "choices": null,
+        "default": "artifacts",
+        "help": "Output directory for all benchmark artifacts including metrics (.csv, .json, .jsonl), raw data (_raw.jsonl), GPU telemetry (_gpu_telemetry.jsonl), and time-sliced metrics (_timeslices.csv/json). Directory created if it doesn't exist. All output file paths are constructed relative to this directory.",
+        "example": "--output-artifact-dir artifacts",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--profile-export-prefix",
+          "--profile-export-file"
+        ],
+        "primary": "--profile-export-prefix",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Base filename for ALL exported files. With prefix='foo' every output becomes foo.csv, foo.json, foo_timeslices.{csv,json}, foo.jsonl, foo_raw.jsonl, foo_gpu_telemetry.jsonl, and foo_server_metrics.{jsonl,json,csv,parquet}. When unset (the default), historical per-file names are used: profile_export_aiperf.{csv,json} for the summary, profile_export.jsonl and profile_export_raw.jsonl for records, gpu_telemetry_export.jsonl, and server_metrics_export.*. Known suffixes (e.g. _raw.jsonl, _timeslices.csv, _server_metrics.parquet) are stripped from the supplied value.",
+        "example": "--profile-export-prefix _raw.jsonl, _timeslices.csv, _server_metrics.parquet",
+        "exampleSource": "help-text"
+      },
+      {
+        "flags": [
+          "--export-level",
+          "--profile-export-level"
+        ],
+        "primary": "--export-level",
+        "type": "select",
+        "choices": [
+          "summary",
+          "records",
+          "raw"
+        ],
+        "default": "records",
+        "help": "Controls which output files are generated. summary: Only aggregate metrics files (.csv, .json). records: Includes per-request metrics (.jsonl). raw: Includes raw request/response data (_raw.jsonl).",
+        "example": "--export-level summary",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--slice-duration"
+        ],
+        "primary": "--slice-duration",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Duration in seconds for time-sliced metric analysis. When set, AIPerf divides the benchmark timeline into fixed-length windows and computes metrics separately for each window. This enables analysis of performance trends and variations over time (e.g., warmup effects, degradation under sustained load).",
+        "example": "--slice-duration warmup effects, degradation under sustained load",
+        "exampleSource": "help-text"
+      },
+      {
+        "flags": [
+          "--auto-plot",
+          "--no-auto-plot"
+        ],
+        "primary": "--auto-plot",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Auto-invoke aiperf plot against the artifact directory after the benchmark completes. None = defer to recipe default (False if no recipe). True/False = explicit override. Failures are logged but do not fail the command unless --plot-required is set.",
+        "example": "--auto-plot <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--plot-required"
+        ],
+        "primary": "--plot-required",
+        "type": "boolean",
+        "choices": null,
+        "default": "False",
+        "help": "Treat auto-plot failures as fatal: re-raise so aiperf profile exits non-zero. Only meaningful when auto-plot is on. Default False = warn and continue.",
+        "example": "--plot-required",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--export-outputs-json"
+        ],
+        "primary": "--export-outputs-json",
+        "type": "boolean",
+        "choices": null,
+        "default": "False",
+        "help": "Export generated response text to outputs.json after the run. When enabled, the raw generated-text payload for each request is written to an outputs.json file in the artifact directory.",
+        "example": "--export-outputs-json",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--otel-url"
+        ],
+        "primary": "--otel-url",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "OTLP/HTTP metrics endpoint URL.",
+        "example": "--otel-url <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--stream"
+        ],
+        "primary": "--stream",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Select which AIPerf telemetry domains to stream over OTel. Valid values: 'metrics', 'timing', or 'default'. 'default' streams both metrics and timing. Examples: --stream metrics | --stream timing | --stream metrics timing",
+        "example": "--stream <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--otel-resource-attributes"
+        ],
+        "primary": "--otel-resource-attributes",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Custom OTel resource attributes as key=value pairs. Merged into the default resource attributes on every exported metric.",
+        "example": "--otel-resource-attributes <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--gen-ai-provider"
+        ],
+        "primary": "--gen-ai-provider",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "GenAI semantic convention provider override.",
+        "example": "--gen-ai-provider <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--mlflow-tracking-uri"
+        ],
+        "primary": "--mlflow-tracking-uri",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "MLflow tracking URI.",
+        "example": "--mlflow-tracking-uri <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--mlflow-experiment"
+        ],
+        "primary": "--mlflow-experiment",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "MLflow experiment name.",
+        "example": "--mlflow-experiment <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--mlflow-run-name"
+        ],
+        "primary": "--mlflow-run-name",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "MLflow run name.",
+        "example": "--mlflow-run-name <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--mlflow-tag"
+        ],
+        "primary": "--mlflow-tag",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Additional MLflow run tags to attach on upload. Specify as key:value pairs (e.g., --mlflow-tag team:perf) or as JSON string.",
+        "example": "--mlflow-tag team:perf",
+        "exampleSource": "help-text"
+      },
+      {
+        "flags": [
+          "--mlflow-parent-run-id"
+        ],
+        "primary": "--mlflow-parent-run-id",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Optional MLflow parent run ID.",
+        "example": "--mlflow-parent-run-id <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--mlflow-artifact-glob"
+        ],
+        "primary": "--mlflow-artifact-glob",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Artifact glob overrides for MLflow upload. Can be specified multiple times or as a comma-separated list.",
+        "example": "--mlflow-artifact-glob <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--wandb-project"
+        ],
+        "primary": "--wandb-project",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Weights & Biases project name. Setting this enables wandb export.",
+        "example": "--wandb-project <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--wandb-entity"
+        ],
+        "primary": "--wandb-entity",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Weights & Biases entity (team or user). Defaults to the API key's default entity.",
+        "example": "--wandb-entity <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--wandb-run-name"
+        ],
+        "primary": "--wandb-run-name",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Weights & Biases run name.",
+        "example": "--wandb-run-name <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--wandb-tag"
+        ],
+        "primary": "--wandb-tag",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Additional Weights & Biases run tags to attach on upload. Can be specified multiple times or as a comma-separated list.",
+        "example": "--wandb-tag <value>",
+        "exampleSource": "generated"
+      }
+    ]
+  },
+  {
+    "category": "HTTP Trace",
+    "options": [
+      {
+        "flags": [
+          "--export-http-trace"
+        ],
+        "primary": "--export-http-trace",
+        "type": "boolean",
+        "choices": null,
+        "default": "False",
+        "help": "Include HTTP trace data (timestamps, chunks, headers, socket info) in profile_export.jsonl. Computed metrics (http_req_duration, http_req_waiting, etc.) are always included regardless of this setting. See the HTTP Trace Metrics guide for details on trace data fields.",
+        "example": "--export-http-trace",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--show-trace-timing"
+        ],
+        "primary": "--show-trace-timing",
+        "type": "boolean",
+        "choices": null,
+        "default": "False",
+        "help": "Display HTTP trace timing metrics in the console at the end of the benchmark. Shows detailed timing breakdown: blocked, DNS, connecting, sending, waiting (TTFB), receiving, and total duration following k6 naming conventions.",
+        "example": "--show-trace-timing",
+        "exampleSource": "generated"
+      }
+    ]
+  },
+  {
+    "category": "Tokenizer",
+    "options": [
+      {
+        "flags": [
+          "--tokenizer"
+        ],
+        "primary": "--tokenizer",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "HuggingFace tokenizer identifier, local path, or builtin for token counting in prompts and responses. Accepts model names (e.g., meta-llama/Llama-2-7b-hf), filesystem paths to tokenizer files, or builtin for a zero-network-access tokenizer backed by tiktoken (o200k_base encoding). If not specified, defaults to the value of --model-names. If --tokenizer is not set and the model name looks like an obvious placeholder (e.g. mock-model, test-model, fake-model), AIPerf substitutes builtin automatically and emits a warning. Essential for accurate token-based metrics (input/output token counts, token throughput).",
+        "example": "--tokenizer meta-llama/Llama-2-7b-hf",
+        "exampleSource": "help-text"
+      },
+      {
+        "flags": [
+          "--tokenizer-revision"
+        ],
+        "primary": "--tokenizer-revision",
+        "type": "string",
+        "choices": null,
+        "default": "main",
+        "help": "Specific tokenizer version to load from HuggingFace Hub. Can be a branch name (e.g., main), tag name (e.g., v1.0), or full commit hash. Ensures reproducible tokenization across runs by pinning to a specific version. Defaults to main branch if not specified.",
+        "example": "--tokenizer-revision main",
+        "exampleSource": "help-text"
+      },
+      {
+        "flags": [
+          "--tokenizer-trust-remote-code"
+        ],
+        "primary": "--tokenizer-trust-remote-code",
+        "type": "boolean",
+        "choices": null,
+        "default": "False",
+        "help": "Allow execution of custom Python code from HuggingFace Hub tokenizer repositories. Required for tokenizers with custom implementations not in the standard transformers library. Security Warning: Only enable for trusted repositories, as this executes arbitrary code. Unnecessary for standard tokenizers.",
+        "example": "--tokenizer-trust-remote-code",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--apply-chat-template"
+        ],
+        "primary": "--apply-chat-template",
+        "type": "boolean",
+        "choices": null,
+        "default": "False",
+        "help": "Apply the HuggingFace tokenizer's chat template when counting input tokens. When enabled: synthetic ISL is compensated for chat-template wrapping (BOS, role headers, EOT, generation-prompt suffix) and the record processor reports ISL using apply_chat_template(tokenize=True, add_generation_prompt=True) for chat-shape payloads. When disabled (default), both paths use bare-text encoding, so reported ISL matches the prompt content the user asked for and ignores template overhead. Requires an HF tokenizer with a chat template configured; no-ops on tiktoken / un-templated models.",
+        "example": "--apply-chat-template",
+        "exampleSource": "generated"
+      }
+    ]
+  },
+  {
+    "category": "Load Generator",
+    "options": [
+      {
+        "flags": [
+          "--benchmark-duration"
+        ],
+        "primary": "--benchmark-duration",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Maximum benchmark runtime in seconds. When set, AIPerf stops issuing new requests after this duration, Responses received within --benchmark-grace-period after duration ends are included in metrics. Pass a comma-separated list (e.g. --benchmark-duration 30,60,120) to sweep over multiple durations; the converter promotes the list to a sweep on phases.profiling.duration before AIPerfConfig validation.",
+        "example": "--benchmark-duration 30,60,120",
+        "exampleSource": "help-text"
+      },
+      {
+        "flags": [
+          "--benchmark-grace-period"
+        ],
+        "primary": "--benchmark-grace-period",
+        "type": "number",
+        "choices": null,
+        "default": "30.0",
+        "help": "The grace period in seconds to wait for responses after benchmark duration ends. Only applies when --benchmark-duration is set. Responses received within this period are included in metrics. Use 'inf' to wait indefinitely for all responses.",
+        "example": "--benchmark-grace-period 30.0",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--concurrency"
+        ],
+        "primary": "--concurrency",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Number of concurrent requests to maintain. AIPerf issues a new request immediately when one completes, maintaining this level of in-flight requests. Can be combined with --request-rate to control the request rate. Pass a comma-separated list (e.g. --concurrency 10,20,30) to sweep over multiple concurrencies; the converter promotes the list to a sweep before AIPerfConfig validation.",
+        "example": "--concurrency 10,20,30",
+        "exampleSource": "help-text"
+      },
+      {
+        "flags": [
+          "--prefill-concurrency"
+        ],
+        "primary": "--prefill-concurrency",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Max concurrent requests waiting for first token (prefill phase). Limits how many requests can be in the prefill/prompt-processing stage simultaneously. Pass a comma-separated list (e.g. --prefill-concurrency 1,2,4) to sweep over multiple values; the converter promotes the list to a sweep before AIPerfConfig validation.",
+        "example": "--prefill-concurrency 1,2,4",
+        "exampleSource": "help-text"
+      },
+      {
+        "flags": [
+          "--request-rate"
+        ],
+        "primary": "--request-rate",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Target request rate in requests per second. AIPerf generates request timing according to --request-rate-mode to achieve this average rate. Can be combined with --concurrency to control the number of concurrent requests. Supports fractional rates (e.g., 0.5 = 1 request every 2 seconds). Pass a comma-separated list (e.g. --request-rate 10,20,50) to sweep over multiple rates; the converter promotes the list to a sweep before AIPerfConfig validation.",
+        "example": "--request-rate 0.5 = 1 request every 2 seconds",
+        "exampleSource": "help-text"
+      },
+      {
+        "flags": [
+          "--arrival-pattern",
+          "--request-rate-mode"
+        ],
+        "primary": "--arrival-pattern",
+        "type": "select",
+        "choices": [
+          "concurrency-burst",
+          "constant",
+          "gamma",
+          "poisson"
+        ],
+        "default": "poisson",
+        "help": "Sets the arrival pattern for the load generated by AIPerf. Valid values: constant, poisson, gamma. constant: Generate requests at a fixed rate. poisson: Generate requests using a poisson distribution. gamma: Generate requests using a gamma distribution with tunable smoothness.",
+        "example": "--arrival-pattern concurrency-burst",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--arrival-smoothness",
+          "--vllm-burstiness"
+        ],
+        "primary": "--arrival-smoothness",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Smoothness parameter for gamma distribution arrivals (--arrival-pattern gamma). Controls the shape of the arrival pattern: • 1.0: Poisson-like (exponential inter-arrivals, default) • <1.0: Bursty/clustered arrivals (higher variance) • ▌ 1.0: Smooth/regular arrivals (lower variance) Compatible with vLLM's --burstiness parameter (same value = same distribution).",
+        "example": "--arrival-smoothness <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--request-count",
+          "--num-requests"
+        ],
+        "primary": "--request-count",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "The maximum number of requests to send. If not set, will be automatically determined based on the timing mode and dataset size. For synthetic datasets, this will be max(10, concurrency * 2). Pass a comma-separated list (e.g. --request-count 100,500,1000) to sweep over multiple request counts; the converter promotes the list to a sweep on phases.profiling.requests before AIPerfConfig validation.",
+        "example": "--request-count 100,500,1000",
+        "exampleSource": "help-text"
+      },
+      {
+        "flags": [
+          "--concurrency-ramp-duration"
+        ],
+        "primary": "--concurrency-ramp-duration",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Duration in seconds to ramp session concurrency from 1 to target. Useful for gradual warm-up of the target system.",
+        "example": "--concurrency-ramp-duration <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--prefill-concurrency-ramp-duration"
+        ],
+        "primary": "--prefill-concurrency-ramp-duration",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Duration in seconds to ramp prefill concurrency from 1 to target.",
+        "example": "--prefill-concurrency-ramp-duration <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--request-rate-ramp-duration"
+        ],
+        "primary": "--request-rate-ramp-duration",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Duration in seconds to ramp request rate from a proportional minimum to target. Start rate is calculated as target * (update_interval / duration), ensuring correct behavior for target rates below 1 QPS. Useful for gradual warm-up of the target system.",
+        "example": "--request-rate-ramp-duration <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--request-rate-series"
+        ],
+        "primary": "--request-rate-series",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "JSON file containing request-rate points for piecewise-linear request-rate control.",
+        "example": "--request-rate-series <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--failed-request-threshold"
+        ],
+        "primary": "--failed-request-threshold",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Abort the run early when (failed_records / total_records) exceeds this ratio. Default None disables the check. Only PROFILING-phase records count toward the ratio. A grace floor of max(concurrency, 10) records must accumulate before the check is armed, so a single early failure cannot kill the run. When the threshold is exceeded a ProfileCancelCommand is broadcast: in-flight requests drain via the normal cancel path, partial results are still aggregated, and the run exits non-zero. Pairs with the AGENTIC_REPLAY context-overflow drop in record_processor_service so the rate measures real failures only.",
+        "example": "--failed-request-threshold <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--trajectory-start-min-ratio"
+        ],
+        "primary": "--trajectory-start-min-ratio",
+        "type": "number",
+        "choices": null,
+        "default": "0.25",
+        "help": "AGENTIC_REPLAY only: lower bound (inclusive) on the random start position within each trajectory, expressed as a fraction of the trace's total turn count. Sampled per trajectory at trajectory-build time; deterministic given --random-seed.",
+        "example": "--trajectory-start-min-ratio 0.25",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--trajectory-start-max-ratio"
+        ],
+        "primary": "--trajectory-start-max-ratio",
+        "type": "number",
+        "choices": null,
+        "default": "0.75",
+        "help": "AGENTIC_REPLAY only: upper bound (inclusive) on the random start position within each trajectory, expressed as a fraction of the trace's total turn count. The effective per-trace ceiling is min(int(max_ratio * n), n - 2) so at least one profile turn remains after warmup.",
+        "example": "--trajectory-start-max-ratio 0.75",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--burst-phase-starts"
+        ],
+        "primary": "--burst-phase-starts",
+        "type": "boolean",
+        "choices": null,
+        "default": "False",
+        "help": "AGENTIC_REPLAY only: collapse the WARMUP-start and PROFILING-start dispatches into synchronized bursts instead of spreading them by each request's recorded offset from t*. By default (False) the phase starts are SPREAD: WARMUP requests are aligned globally so every trajectory reaches its t* at the same instant (the warmup end), and each lane's first PROFILING request waits out its recorded gap after t* -- reproducing the recorded arrival pattern at both phase boundaries. The rest of the replay (inter-turn delays) is timing-faithful regardless of this flag; it governs ONLY the burst-vs-spread of the two phase starts. Pass --burst-phase-starts to fire each phase's first requests together (faster concurrency ramp, synchronized start), e.g. for a throughput-oriented run rather than a faithful arrival replay.",
+        "example": "--burst-phase-starts",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--trace-idle-gap-cap-seconds"
+        ],
+        "primary": "--trace-idle-gap-cap-seconds",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Hard ceiling (seconds) for idle gaps within each individual trace. For Weka trace replay, AIPerf looks at all parent and subagent request submission timestamps within one root trace, compresses long gaps between consecutive request submissions, and derives turn delays from the compressed per-trace timeline. Original request api_time values are not used to decide these idle gaps. When set for Weka, this takes precedence over --inter-turn-delay-cap-seconds so individual parent/subagent-line delays are not separately capped. Defaults to None (no per-trace idle-gap compression).",
+        "example": "--trace-idle-gap-cap-seconds <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--system-idle-gap-cap-seconds"
+        ],
+        "primary": "--system-idle-gap-cap-seconds",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "AGENTIC_REPLAY only: maximum time in seconds the replay may remain globally idle while future requests are scheduled. When no requests are in flight or ready, all pending request timers shift earlier uniformly so the next request arrives within this limit. Per-trace timing is otherwise preserved. None disables the cap.",
+        "example": "--system-idle-gap-cap-seconds <value>",
+        "exampleSource": "generated"
+      }
+    ]
+  },
+  {
+    "category": "Scenario",
+    "options": [
+      {
+        "flags": [
+          "--scenario"
+        ],
+        "primary": "--scenario",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Lock all benchmark invariants for a named scenario (e.g. 'inferencex-agentx-mvp'). Conflicts with the locked invariants raise ScenarioLockError at startup unless --unsafe-override is also passed. Distinct from the sweep scenarios strategy (hand-picked named runs).",
+        "example": "--scenario 'inferencex-agentx-mvp'",
+        "exampleSource": "help-text"
+      },
+      {
+        "flags": [
+          "--unsafe-override"
+        ],
+        "primary": "--unsafe-override",
+        "type": "boolean",
+        "choices": null,
+        "default": "False",
+        "help": "Convert scenario lock errors to warnings; stamps submission_valid=false in the aggregate output. No-op without --scenario.",
+        "example": "--unsafe-override",
+        "exampleSource": "generated"
+      }
+    ]
+  },
+  {
+    "category": "Warmup",
+    "options": [
+      {
+        "flags": [
+          "--warmup-request-count",
+          "--num-warmup-requests"
+        ],
+        "primary": "--warmup-request-count",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "The maximum number of warmup requests to send before benchmarking. If not set and no --warmup-duration is set, then no warmup phase will be used.",
+        "example": "--warmup-request-count <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--warmup-duration"
+        ],
+        "primary": "--warmup-duration",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "The maximum duration in seconds for the warmup phase. If not set, it will use the --warmup-request-count value. If neither are set, no warmup phase will be used.",
+        "example": "--warmup-duration <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--agentic-cache-warmup-duration"
+        ],
+        "primary": "--agentic-cache-warmup-duration",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Additional agentic replay warmup duration in seconds. After the normal snapshot warmup drains, AIPerf continues the live trajectories without recorded idle delays and with one-token outputs, then drains and resumes profiling from the resulting trajectory state using each live stream's residual next-turn delay.",
+        "example": "--agentic-cache-warmup-duration <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--agentic-warmup-grace-period"
+        ],
+        "primary": "--agentic-warmup-grace-period",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "AGENTIC_REPLAY only: grace period in seconds the auto-synthesized warmup barrier waits for in-flight priming requests after the warmup burst sends. The agentic warmup is synthesized from the profiling phase rather than a user-declared warmup phase, so it does NOT honor --warmup-grace-period (which requires --warmup-duration). If not set, the warmup barrier waits indefinitely until every primed trajectory returns.",
+        "example": "--agentic-warmup-grace-period <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--num-warmup-sessions"
+        ],
+        "primary": "--num-warmup-sessions",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "The number of sessions to use for the warmup phase. If not set, it will use the --warmup-request-count value.",
+        "example": "--num-warmup-sessions <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--warmup-concurrency"
+        ],
+        "primary": "--warmup-concurrency",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "The concurrency value to use for the warmup phase. If not set, it will use the --concurrency value.",
+        "example": "--warmup-concurrency <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--warmup-prefill-concurrency"
+        ],
+        "primary": "--warmup-prefill-concurrency",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "The prefill concurrency value to use for the warmup phase. If not set, it will use the --prefill-concurrency value.",
+        "example": "--warmup-prefill-concurrency <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--warmup-request-rate"
+        ],
+        "primary": "--warmup-request-rate",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "The request rate to use for the warmup phase. If not set, it will use the --request-rate value.",
+        "example": "--warmup-request-rate <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--warmup-arrival-pattern"
+        ],
+        "primary": "--warmup-arrival-pattern",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "The arrival pattern to use for the warmup phase. If not set, it will use the --arrival-pattern value. Valid values: constant, poisson, gamma.",
+        "example": "--warmup-arrival-pattern <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--warmup-grace-period"
+        ],
+        "primary": "--warmup-grace-period",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "The grace period in seconds to wait for responses after warmup phase ends. Only applies when warmup is enabled. Responses received within this period are included in warmup completion. If not set, waits indefinitely for all warmup responses.",
+        "example": "--warmup-grace-period <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--warmup-concurrency-ramp-duration"
+        ],
+        "primary": "--warmup-concurrency-ramp-duration",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Duration in seconds to ramp warmup session concurrency from 1 to target. If not set, uses --concurrency-ramp-duration value.",
+        "example": "--warmup-concurrency-ramp-duration <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--warmup-prefill-concurrency-ramp-duration"
+        ],
+        "primary": "--warmup-prefill-concurrency-ramp-duration",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Duration in seconds to ramp warmup prefill concurrency from 1 to target. If not set, uses --prefill-concurrency-ramp-duration value.",
+        "example": "--warmup-prefill-concurrency-ramp-duration <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--warmup-request-rate-ramp-duration"
+        ],
+        "primary": "--warmup-request-rate-ramp-duration",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Duration in seconds to ramp warmup request rate from a proportional minimum to target. Start rate is calculated as target * (update_interval / duration). If not set, uses --request-rate-ramp-duration value.",
+        "example": "--warmup-request-rate-ramp-duration <value>",
+        "exampleSource": "generated"
+      }
+    ]
+  },
+  {
+    "category": "User-Centric Rate",
+    "options": [
+      {
+        "flags": [
+          "--user-centric-rate"
+        ],
+        "primary": "--user-centric-rate",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Enable user-centric rate limiting mode with the specified request rate (QPS). Each user has a gap = num_users / qps between turns. Users block on their previous turn (no interleaving within a user). New users are spawned on a fixed schedule to maintain steady-state throughput. Designed for KV cache benchmarking with realistic multi-user patterns. Requires --num-users to be set.",
+        "example": "--user-centric-rate <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--num-users"
+        ],
+        "primary": "--num-users",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "The number of initial users to use for --user-centric-rate mode. Pass a comma-separated list (e.g. --num-users 4,8,16) to sweep over user counts; the converter promotes the list to a sweep on phases.profiling.users before AIPerfConfig validation.",
+        "example": "--num-users 4,8,16",
+        "exampleSource": "help-text"
+      }
+    ]
+  },
+  {
+    "category": "Request Cancellation",
+    "options": [
+      {
+        "flags": [
+          "--request-cancellation-rate"
+        ],
+        "primary": "--request-cancellation-rate",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Percentage (0-100) of requests to cancel for testing cancellation handling. Cancelled requests are sent normally but aborted after --request-cancellation-delay seconds. Useful for testing graceful degradation and resource cleanup.",
+        "example": "--request-cancellation-rate <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--request-cancellation-delay"
+        ],
+        "primary": "--request-cancellation-delay",
+        "type": "number",
+        "choices": null,
+        "default": "0.0",
+        "help": "Seconds to wait after the request is fully sent before cancelling. A delay of 0 means 'send the full request, then immediately disconnect'. Requires --request-cancellation-rate to be set.",
+        "example": "--request-cancellation-delay 0.0",
+        "exampleSource": "generated"
+      }
+    ]
+  },
+  {
+    "category": "Conversation Input",
+    "options": [
+      {
+        "flags": [
+          "--conversation-num",
+          "--num-conversations",
+          "--num-sessions"
+        ],
+        "primary": "--conversation-num",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "The total number of unique conversations to generate. Each conversation represents a single request session between client and server. Supported on synthetic mode and the custom random_pool dataset. The number of conversations will be used to determine the number of entries in both the custom random_pool and synthetic datasets and will be reused until benchmarking is complete. Pass a comma-separated list (e.g. --num-conversations 50,100,200) to sweep over session-bounded run lengths; the converter promotes the list to a sweep on phases.profiling.sessions before AIPerfConfig validation. The synthetic dataset pool is sized to max(list) so every variation has its full unique-session set.",
+        "example": "--num-conversations 50,100,200",
+        "exampleSource": "help-text"
+      },
+      {
+        "flags": [
+          "--num-dataset-entries",
+          "--num-prompts"
+        ],
+        "primary": "--num-dataset-entries",
+        "type": "number",
+        "choices": null,
+        "default": "100",
+        "help": "Total number of unique entries to generate for the dataset. Each entry represents one user message that can be used as a turn in conversations. Entries are reused across conversations and turns according to --dataset-sampling-strategy. Higher values provide more diversity.",
+        "example": "--num-dataset-entries 100",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--conversation-turn-mean",
+          "--session-turns-mean"
+        ],
+        "primary": "--conversation-turn-mean",
+        "type": "number",
+        "choices": null,
+        "default": "1",
+        "help": "Mean number of request-response turns per conversation. Each turn consists of a user message and model response. Turn counts follow normal distribution around this mean (±--conversation-turn-stddev). Set to 1 for single-turn interactions. Multi-turn conversations enable testing of context retention and conversation history handling. Pass a comma-separated list (e.g. --conversation-turn-mean 1,3,8) to sweep over multiple turn-mean values; the converter promotes the list to a sweep on datasets.main.turns.mean before AIPerfConfig validation.",
+        "example": "--conversation-turn-mean 1,3,8",
+        "exampleSource": "help-text"
+      },
+      {
+        "flags": [
+          "--conversation-turn-stddev",
+          "--session-turns-stddev"
+        ],
+        "primary": "--conversation-turn-stddev",
+        "type": "number",
+        "choices": null,
+        "default": "0",
+        "help": "Standard deviation for number of turns per conversation. Creates variability in conversation lengths, simulating diverse interaction patterns (quick questions vs. extended dialogues). Turn counts follow normal distribution. Set to 0 for uniform conversation lengths.",
+        "example": "--conversation-turn-stddev 0",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--conversation-turn-delay-mean",
+          "--session-turn-delay-mean"
+        ],
+        "primary": "--conversation-turn-delay-mean",
+        "type": "number",
+        "choices": null,
+        "default": "0.0",
+        "help": "Mean delay in milliseconds between consecutive turns within a multi-turn conversation. Simulates user think time between receiving a response and sending the next message. Delays follow normal distribution around this mean (±--conversation-turn-delay-stddev). Only applies to multi-turn conversations (--conversation-turn-mean > 1). Set to 0 for back-to-back turns.",
+        "example": "--conversation-turn-delay-mean 0.0",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--conversation-turn-delay-stddev",
+          "--session-turn-delay-stddev"
+        ],
+        "primary": "--conversation-turn-delay-stddev",
+        "type": "number",
+        "choices": null,
+        "default": "0.0",
+        "help": "Standard deviation for turn delays in milliseconds. Creates variability in user think time between conversation turns. Delays follow normal distribution. Set to 0 for deterministic delays. Models realistic human interaction patterns with variable response times.",
+        "example": "--conversation-turn-delay-stddev 0.0",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--conversation-turn-delay-ratio",
+          "--session-delay-ratio"
+        ],
+        "primary": "--conversation-turn-delay-ratio",
+        "type": "number",
+        "choices": null,
+        "default": "1.0",
+        "help": "Multiplier for scaling all turn delays within conversations. Applied after mean/stddev calculation: actual_delay = calculated_delay × ratio. Use to proportionally adjust timing without changing distribution shape. Values < 1 speed up conversations, > 1 slow them down. Set to 0 to eliminate delays entirely.",
+        "example": "--conversation-turn-delay-ratio 1.0",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--inter-turn-delay-cap-seconds"
+        ],
+        "primary": "--inter-turn-delay-cap-seconds",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Clamp per-turn replay delays to at most this many seconds; None disables the cap. Honored by the DAG JSONL loader and the baseten_trace loader's closed-loop think-times; the clamp count is reported at end of load. Maps to FileDataset inter_turn_delay_cap_seconds.",
+        "example": "--inter-turn-delay-cap-seconds <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--max-idle-gap-cap-seconds"
+        ],
+        "primary": "--max-idle-gap-cap-seconds",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Collapse idle gaps between consecutive requests (across all sessions) to at most this many seconds, so a sparse or session-sampled trace does not replay dead air; None disables the cap. The cap is in replay wall-clock seconds, applied after --replay-speedup compression, so it bounds actual benchmark idle time regardless of speedup. Only supported by the baseten_trace loader. Maps to FileDataset max_idle_gap_cap_seconds.",
+        "example": "--max-idle-gap-cap-seconds <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--replay-speedup"
+        ],
+        "primary": "--replay-speedup",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Trace replay wall-clock compression (10 = 10x faster than recorded): divides normalized timestamps and inter-turn delays; None = real time. Unlike synthesis speedup_ratio, hash_ids stay untouched (KV-cache fidelity). Only supported by the baseten_trace loader. Maps to FileDataset replay_speedup.",
+        "example": "--replay-speedup <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--open-loop-replay",
+          "--no-open-loop-replay"
+        ],
+        "primary": "--open-loop-replay",
+        "type": "boolean",
+        "choices": null,
+        "default": "True",
+        "help": "Open-loop replay (the default): each session starts at its absolute, speedup-scaled recorded timestamp; continuation turns fire at max(recorded timestamp, prior-turn completion). Pass --no-open-loop-replay for closed-loop back-pressure: continuation turns fire a think-time (recorded start-to-start gap minus recorded e2e duration) after the prior turn completes, keeping sessions causally ordered when replayed service times differ from recorded (e.g. A/A comparisons). Only honored by the baseten_trace loader. Maps to FileDataset open_loop_replay.",
+        "example": "--open-loop-replay A/A comparisons",
+        "exampleSource": "help-text"
+      },
+      {
+        "flags": [
+          "--open-loop-strict"
+        ],
+        "primary": "--open-loop-strict",
+        "type": "boolean",
+        "choices": null,
+        "default": "False",
+        "help": "In open-loop replay, fire every trace row at its absolute recorded timestamp as an independent single-turn session, trading away multi-turn grouping and session metrics. Only honored by the baseten_trace loader. Maps to FileDataset open_loop_strict.",
+        "example": "--open-loop-strict",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--omit-kv-hints"
+        ],
+        "primary": "--omit-kv-hints",
+        "type": "boolean",
+        "choices": null,
+        "default": "False",
+        "help": "Drop recorded KV-cache hints (hash_ids, block_size) from replayed request bodies, for strict frontends that reject unknown parameters. Only honored by the baseten_trace loader. Maps to FileDataset omit_kv_hints.",
+        "example": "--omit-kv-hints",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--force-min-tokens",
+          "--no-force-min-tokens"
+        ],
+        "primary": "--force-min-tokens",
+        "type": "boolean",
+        "choices": null,
+        "default": "True",
+        "help": "Pin min_tokens to the recorded output length so replayed generations match recorded lengths; pass --no-force-min-tokens to let EOS end generations naturally (some servers reject min_tokens). Only honored by the baseten_trace loader. Maps to FileDataset force_min_tokens.",
+        "example": "--force-min-tokens",
+        "exampleSource": "generated"
+      }
+    ]
+  },
+  {
+    "category": "Input Sequence Length (ISL)",
+    "options": [
+      {
+        "flags": [
+          "--prompt-input-tokens-mean",
+          "--synthetic-input-tokens-mean",
+          "--isl"
+        ],
+        "primary": "--prompt-input-tokens-mean",
+        "type": "number",
+        "choices": null,
+        "default": "550",
+        "help": "Mean number of tokens for synthetically generated input prompts. AIPerf generates prompts with lengths following a normal distribution around this mean (±--prompt-input-tokens-stddev). Applies only to synthetic datasets, not custom or public datasets. Pass a comma-separated list (e.g. --isl 128,512,2048) to sweep over multiple input lengths; the converter promotes the list to a sweep on datasets.main.prompts.isl.mean before AIPerfConfig validation.",
+        "example": "--isl 128,512,2048",
+        "exampleSource": "help-text"
+      },
+      {
+        "flags": [
+          "--prompt-input-tokens-stddev",
+          "--synthetic-input-tokens-stddev",
+          "--isl-stddev"
+        ],
+        "primary": "--prompt-input-tokens-stddev",
+        "type": "number",
+        "choices": null,
+        "default": "0.0",
+        "help": "Standard deviation for synthetic input prompt token lengths. Creates variability in prompt sizes when > 0, simulating realistic workloads with mixed request sizes. Lengths follow normal distribution. Set to 0 for uniform prompt lengths. Applies only to synthetic data generation. Pass a comma-separated list (e.g. --isl-stddev 10,50,200) to sweep over multiple stddev values; the converter promotes the list to a sweep on datasets.main.prompts.isl.stddev. Pair with a zip-mode --isl sweep to model realistic small/medium/large traffic shapes.",
+        "example": "--isl-stddev 10,50,200",
+        "exampleSource": "help-text"
+      },
+      {
+        "flags": [
+          "--prompt-input-tokens-block-size",
+          "--synthetic-input-tokens-block-size",
+          "--isl-block-size"
+        ],
+        "primary": "--prompt-input-tokens-block-size",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Token block size for hash-based prompt synthesis when dataset entries carry hash_ids: each hash_id maps to a cached block of block_size tokens, enabling simulation of KV-cache sharing patterns from production workloads. The total prompt length equals (num_hash_ids - 1) * block_size + final_block_size. With --input-file this overrides the trace loader's default_block_size plugin metadata (16 for bailian_trace, 512 for mooncake_trace) for loaders that reconstruct prompts from hash_ids; it has no effect on baseten_trace, which replays literal recorded prompts. Set it when a trace was recorded at a block size different from its loader default (e.g. a Mooncake-format trace recorded at 16).",
+        "example": "--prompt-input-tokens-block-size a Mooncake-format trace recorded at 16",
+        "exampleSource": "help-text"
+      },
+      {
+        "flags": [
+          "--seq-dist",
+          "--sequence-distribution"
+        ],
+        "primary": "--seq-dist",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Distribution of (ISL, OSL) pairs with probabilities for mixed workload simulation. Format: ISL,OSL:prob;ISL,OSL:prob (semicolons separate pairs, probabilities are percentages 0-100 that must sum to 100). Supports optional stddev: ISL|stddev,OSL|stddev:prob. Examples: 128,64:25;512,128:50;1024,256:25 or with variance: 256|10,128|5:40;512|20,256|10:60. Also supports bracket [(256,128):40,(512,256):60] and JSON formats.",
+        "example": "--seq-dist <value>",
+        "exampleSource": "generated"
+      }
+    ]
+  },
+  {
+    "category": "Output Sequence Length (OSL)",
+    "options": [
+      {
+        "flags": [
+          "--prompt-output-tokens-mean",
+          "--output-tokens-mean",
+          "--osl"
+        ],
+        "primary": "--prompt-output-tokens-mean",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Mean number of tokens to request in model outputs via max_completion_tokens field. Controls response length for synthetic and some custom datasets. If specified, included in request payload to limit generation length. When not set, model determines output length. Pass a comma-separated list (e.g. --osl 128,256,512) to sweep over multiple output lengths; the converter promotes the list to a sweep on datasets.main.prompts.osl.mean before AIPerfConfig validation.",
+        "example": "--osl 128,256,512",
+        "exampleSource": "help-text"
+      },
+      {
+        "flags": [
+          "--prompt-output-tokens-stddev",
+          "--output-tokens-stddev",
+          "--osl-stddev"
+        ],
+        "primary": "--prompt-output-tokens-stddev",
+        "type": "number",
+        "choices": null,
+        "default": "0",
+        "help": "Standard deviation for output token length requests. Creates variability in max_completion_tokens field across requests, simulating mixed response length requirements. Lengths follow normal distribution. Only applies when --prompt-output-tokens-mean is set. Pass a comma-separated list (e.g. --osl-stddev 5,25,100) to sweep over multiple stddev values; the converter promotes the list to a sweep on datasets.main.prompts.osl.stddev. Pair with a zip-mode --osl sweep to model realistic output-length variance across traffic tiers.",
+        "example": "--osl-stddev 5,25,100",
+        "exampleSource": "help-text"
+      }
+    ]
+  },
+  {
+    "category": "Prompt",
+    "options": [
+      {
+        "flags": [
+          "--prompt-batch-size",
+          "--batch-size-text",
+          "--batch-size",
+          "-b"
+        ],
+        "primary": "--prompt-batch-size",
+        "type": "number",
+        "choices": null,
+        "default": "1",
+        "help": "Number of text inputs to include in each request for batch processing endpoints. Supported by embeddings and rankings endpoint types where models can process multiple inputs simultaneously for efficiency. Set to 1 for single-input requests. Not applicable to chat or completions endpoints.",
+        "example": "--prompt-batch-size 1",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--prompt-corpus"
+        ],
+        "primary": "--prompt-corpus",
+        "type": "select",
+        "choices": [
+          "sonnet",
+          "coding"
+        ],
+        "default": null,
+        "help": "Source corpus for synthetic prompt text generation. 'sonnet' uses Shakespeare sonnets. 'coding' uses realistic coding content (code, bash output, JSON, error tracebacks, git diffs). Honored only for synthesized content (synthetic datasets and count/hash-id trace loaders); verbatim formats ignore it. When unset, the active dataset loader's default applies (most loaders default to 'sonnet'; agentic-coding loaders such as weka_trace default to 'coding').",
+        "example": "--prompt-corpus sonnet",
+        "exampleSource": "generated"
+      }
+    ]
+  },
+  {
+    "category": "Prefix Prompt",
+    "options": [
+      {
+        "flags": [
+          "--prompt-prefix-pool-size",
+          "--prefix-prompt-pool-size",
+          "--num-prefix-prompts"
+        ],
+        "primary": "--prompt-prefix-pool-size",
+        "type": "number",
+        "choices": null,
+        "default": "0",
+        "help": "Number of distinct prefix prompts to generate for K-V cache testing. Each prefix is prepended to user prompts, simulating cached context scenarios. Prefixes randomly selected from pool per request. Set to 0 to disable prefix prompts. Mutually exclusive with --shared-system-prompt-length/--user-context-prompt-length.",
+        "example": "--prompt-prefix-pool-size 0",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--prompt-prefix-length",
+          "--prefix-prompt-length"
+        ],
+        "primary": "--prompt-prefix-length",
+        "type": "number",
+        "choices": null,
+        "default": "0",
+        "help": "The number of tokens in each prefix prompt. This is only used if --num-prefix-prompts is greater than zero. Note that due to the prefix and user prompts being concatenated, the number of tokens in the final prompt may be off by one.Mutually exclusive with --shared-system-prompt-length/--user-context-prompt-length.",
+        "example": "--prompt-prefix-length 0",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--shared-system-prompt-length"
+        ],
+        "primary": "--shared-system-prompt-length",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Length of shared system prompt in tokens. This prompt is identical across all sessions and appears as a system message. Mutually exclusive with --prefix-prompt-length/--prefix-prompt-pool-size.",
+        "example": "--shared-system-prompt-length <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--user-context-prompt-length"
+        ],
+        "primary": "--user-context-prompt-length",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Length of per-session user context prompt in tokens. Each dataset entry gets a unique user context prompt. Requires --num-dataset-entries to be specified. Mutually exclusive with --prefix-prompt-length/--prefix-prompt-pool-size.",
+        "example": "--user-context-prompt-length <value>",
+        "exampleSource": "generated"
+      }
+    ]
+  },
+  {
+    "category": "Cache Bust",
+    "options": [
+      {
+        "flags": [
+          "--cache-bust"
+        ],
+        "primary": "--cache-bust",
+        "type": "select",
+        "choices": [
+          "none",
+          "system-prefix",
+          "system-suffix",
+          "first-turn-prefix",
+          "first-turn-suffix"
+        ],
+        "default": "none",
+        "help": "Where (and how) to inject a per-conversation cache-bust marker. Prefix variants prepend at token 0 (most aggressive); suffix variants append after existing content. 'none' disables the feature (default).",
+        "example": "--cache-bust none",
+        "exampleSource": "generated"
+      }
+    ]
+  },
+  {
+    "category": "Rankings",
+    "options": [
+      {
+        "flags": [
+          "--rankings-passages-mean"
+        ],
+        "primary": "--rankings-passages-mean",
+        "type": "number",
+        "choices": null,
+        "default": "1",
+        "help": "Mean number of passages to include per ranking request. For rankings endpoint type, each request contains a query and multiple passages to rank. Passages follow normal distribution around this mean (±--rankings-passages-stddev). Higher values test ranking at scale but increase request payload size and processing time.",
+        "example": "--rankings-passages-mean 1",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--rankings-passages-stddev"
+        ],
+        "primary": "--rankings-passages-stddev",
+        "type": "number",
+        "choices": null,
+        "default": "0",
+        "help": "Standard deviation for number of passages per ranking request. Creates variability in ranking workload complexity. Passage counts follow normal distribution. Set to 0 for uniform passage counts across all requests.",
+        "example": "--rankings-passages-stddev 0",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--rankings-passages-prompt-token-mean"
+        ],
+        "primary": "--rankings-passages-prompt-token-mean",
+        "type": "number",
+        "choices": null,
+        "default": "550",
+        "help": "Mean token length for each passage in ranking requests. Passages are synthetically generated text with lengths following normal distribution around this mean (±--rankings-passages-prompt-token-stddev). Longer passages increase input processing demands and request size.",
+        "example": "--rankings-passages-prompt-token-mean 550",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--rankings-passages-prompt-token-stddev"
+        ],
+        "primary": "--rankings-passages-prompt-token-stddev",
+        "type": "number",
+        "choices": null,
+        "default": "0",
+        "help": "Standard deviation for passage token lengths in ranking requests. Creates variability in passage sizes, simulating realistic heterogeneous document collections. Token lengths follow normal distribution. Set to 0 for uniform passage lengths.",
+        "example": "--rankings-passages-prompt-token-stddev 0",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--rankings-query-prompt-token-mean"
+        ],
+        "primary": "--rankings-query-prompt-token-mean",
+        "type": "number",
+        "choices": null,
+        "default": "550",
+        "help": "Mean token length for query text in ranking requests. Each ranking request contains one query and multiple passages. Queries are synthetically generated with lengths following normal distribution around this mean (±--rankings-query-prompt-token-stddev).",
+        "example": "--rankings-query-prompt-token-mean 550",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--rankings-query-prompt-token-stddev"
+        ],
+        "primary": "--rankings-query-prompt-token-stddev",
+        "type": "number",
+        "choices": null,
+        "default": "0",
+        "help": "Standard deviation for query token lengths in ranking requests. Creates variability in query complexity, simulating realistic user search patterns. Token lengths follow normal distribution. Set to 0 for uniform query lengths.",
+        "example": "--rankings-query-prompt-token-stddev 0",
+        "exampleSource": "generated"
+      }
+    ]
+  },
+  {
+    "category": "Synthesis",
+    "options": [
+      {
+        "flags": [
+          "--synthesis-speedup-ratio"
+        ],
+        "primary": "--synthesis-speedup-ratio",
+        "type": "number",
+        "choices": null,
+        "default": "1.0",
+        "help": "Multiplier for timestamp scaling in synthesized traces",
+        "example": "--synthesis-speedup-ratio 1.0",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--synthesis-prefix-len-multiplier"
+        ],
+        "primary": "--synthesis-prefix-len-multiplier",
+        "type": "number",
+        "choices": null,
+        "default": "1.0",
+        "help": "Multiplier for core prefix branch lengths in radix tree",
+        "example": "--synthesis-prefix-len-multiplier 1.0",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--synthesis-prefix-root-multiplier"
+        ],
+        "primary": "--synthesis-prefix-root-multiplier",
+        "type": "number",
+        "choices": null,
+        "default": "1",
+        "help": "Number of independent radix trees to distribute traces across",
+        "example": "--synthesis-prefix-root-multiplier 1",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--synthesis-prompt-len-multiplier"
+        ],
+        "primary": "--synthesis-prompt-len-multiplier",
+        "type": "number",
+        "choices": null,
+        "default": "1.0",
+        "help": "Multiplier for leaf path (unique prompt) lengths",
+        "example": "--synthesis-prompt-len-multiplier 1.0",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--synthesis-output-len-multiplier"
+        ],
+        "primary": "--synthesis-output-len-multiplier",
+        "type": "number",
+        "choices": null,
+        "default": "1.0",
+        "help": "Multiplier for output lengths in synthesized traces",
+        "example": "--synthesis-output-len-multiplier 1.0",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--synthesis-max-isl"
+        ],
+        "primary": "--synthesis-max-isl",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Maximum input sequence length for filtering. Traces with input_length > max_isl are skipped.",
+        "example": "--synthesis-max-isl <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--synthesis-max-osl"
+        ],
+        "primary": "--synthesis-max-osl",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Maximum output sequence length cap for top-level (parent) turns. Turns with output_length > max_osl are capped to max_osl. Subagent child turns are intentionally uncapped so their decode load stays faithful; flat-chain sidecars still honor the cap.",
+        "example": "--synthesis-max-osl <value>",
+        "exampleSource": "generated"
+      }
+    ]
+  },
+  {
+    "category": "Audio Input",
+    "options": [
+      {
+        "flags": [
+          "--audio-batch-size",
+          "--batch-size-audio"
+        ],
+        "primary": "--audio-batch-size",
+        "type": "number",
+        "choices": null,
+        "default": "1",
+        "help": "The number of audio inputs to include in each request. Supported with the chat endpoint type for multimodal models.",
+        "example": "--audio-batch-size 1",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--audio-length-mean"
+        ],
+        "primary": "--audio-length-mean",
+        "type": "number",
+        "choices": null,
+        "default": "0.0",
+        "help": "Mean duration in seconds for synthetically generated audio files. Audio lengths follow a normal distribution around this mean (±--audio-length-stddev). Used when --audio-batch-size > 0 for multimodal benchmarking. Generated audio is random noise with specified sample rate, bit depth, and format.",
+        "example": "--audio-length-mean 0.0",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--audio-length-stddev"
+        ],
+        "primary": "--audio-length-stddev",
+        "type": "number",
+        "choices": null,
+        "default": "0.0",
+        "help": "Standard deviation for synthetic audio duration in seconds. Creates variability in audio lengths when > 0, simulating mixed-duration audio inputs. Durations follow normal distribution. Set to 0 for uniform audio lengths.",
+        "example": "--audio-length-stddev 0.0",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--audio-format"
+        ],
+        "primary": "--audio-format",
+        "type": "select",
+        "choices": [
+          "wav",
+          "mp3"
+        ],
+        "default": "wav",
+        "help": "File format for generated audio files. Supports wav (uncompressed PCM, larger files) and mp3 (compressed, smaller files). Format choice affects file size in multimodal requests but not audio characteristics (sample rate, bit depth, duration).",
+        "example": "--audio-format wav",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--audio-depths"
+        ],
+        "primary": "--audio-depths",
+        "type": "list-default",
+        "choices": null,
+        "default": "[16]",
+        "help": "List of audio bit depths in bits to randomly select from when generating audio files. Each audio file is assigned a random depth from this list. Common values: 8 (low quality), 16 (CD quality), 24 (professional), 32 (high-end). Specify multiple values (e.g., --audio-depths 16 24) for mixed-quality testing.",
+        "example": "--audio-depths 16 24",
+        "exampleSource": "help-text"
+      },
+      {
+        "flags": [
+          "--audio-sample-rates"
+        ],
+        "primary": "--audio-sample-rates",
+        "type": "list-default",
+        "choices": null,
+        "default": "[16.0]",
+        "help": "A list of audio sample rates to randomly select from in kHz. Common sample rates are 16, 44.1, 48, 96, etc.",
+        "example": "--audio-sample-rates value1 --audio-sample-rates value2",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--audio-num-channels"
+        ],
+        "primary": "--audio-num-channels",
+        "type": "number",
+        "choices": null,
+        "default": "1",
+        "help": "Number of audio channels for synthetic audio generation. 1 = mono (single channel), 2 = stereo (left/right channels). Stereo doubles file size but simulates realistic audio for models supporting spatial audio processing. Most speech models use mono.",
+        "example": "--audio-num-channels 1",
+        "exampleSource": "generated"
+      }
+    ]
+  },
+  {
+    "category": "Image Input",
+    "options": [
+      {
+        "flags": [
+          "--image-width-mean"
+        ],
+        "primary": "--image-width-mean",
+        "type": "number",
+        "choices": null,
+        "default": "0.0",
+        "help": "Mean width in pixels for synthetically generated images. Image widths follow a normal distribution around this mean (±--image-width-stddev). Combined with --image-height-mean to determine image dimensions and file sizes for multimodal benchmarking.",
+        "example": "--image-width-mean 0.0",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--image-width-stddev"
+        ],
+        "primary": "--image-width-stddev",
+        "type": "number",
+        "choices": null,
+        "default": "0.0",
+        "help": "Standard deviation for synthetic image widths in pixels. Creates variability in horizontal resolution when > 0, simulating mixed-resolution image inputs. Widths follow normal distribution. Set to 0 for uniform image widths.",
+        "example": "--image-width-stddev 0.0",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--image-height-mean"
+        ],
+        "primary": "--image-height-mean",
+        "type": "number",
+        "choices": null,
+        "default": "0.0",
+        "help": "Mean height in pixels for synthetically generated images. Image heights follow a normal distribution around this mean (±--image-height-stddev). Used when --image-batch-size > 0 for multimodal vision benchmarking. Generated images are resized from source images in assets/source_images directory.",
+        "example": "--image-height-mean 0.0",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--image-height-stddev"
+        ],
+        "primary": "--image-height-stddev",
+        "type": "number",
+        "choices": null,
+        "default": "0.0",
+        "help": "Standard deviation for synthetic image heights in pixels. Creates variability in vertical resolution when > 0, simulating mixed-resolution image inputs. Heights follow normal distribution. Set to 0 for uniform image heights.",
+        "example": "--image-height-stddev 0.0",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--image-batch-size",
+          "--batch-size-image"
+        ],
+        "primary": "--image-batch-size",
+        "type": "number",
+        "choices": null,
+        "default": "1",
+        "help": "Number of images to include in each multimodal request. Supported with chat endpoint type for vision-language models. Each image is generated by randomly sampling and resizing source images from assets/source_images directory to specified dimensions. Set to 0 to disable image inputs. Higher batch sizes test multi-image understanding and increase request payload size.",
+        "example": "--image-batch-size 1",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--image-format"
+        ],
+        "primary": "--image-format",
+        "type": "select",
+        "choices": [
+          "png",
+          "jpeg",
+          "random"
+        ],
+        "default": "png",
+        "help": "Image file format for generated images. Choose png for lossless compression (larger files, best quality), jpeg for lossy compression (smaller files, good quality), or random to randomly select between PNG and JPEG for each image. Format affects file size in multimodal requests and encoding overhead.",
+        "example": "--image-format png",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--image-source"
+        ],
+        "primary": "--image-source",
+        "type": "select",
+        "choices": [
+          "assets",
+          "noise"
+        ],
+        "default": "noise",
+        "help": "Source image generation mode (default noise). noise generates random noise images on the fly at the requested dimensions — no files on disk required, and the pool is effectively unbounded so servers cannot dedupe on identical inputs. assets indexes images from the built-in assets/source_images directory (ships with a small set of 4 images) and lazily loads them at the requested dimensions. A path to a directory indexes images from the given directory (e.g. --image-source ./source_images). Note: random-noise images are roughly incompressible, so payload bytes are larger than equivalent natural images.",
+        "example": "--image-source ./source_images",
+        "exampleSource": "help-text"
+      },
+      {
+        "flags": [
+          "--image-source-sampling"
+        ],
+        "primary": "--image-source-sampling",
+        "type": "select",
+        "choices": [
+          "random-with-replacement",
+          "shuffle-cycle",
+          "sequential-cycle"
+        ],
+        "default": "random-with-replacement",
+        "help": "How source images are selected from finite image sources selected by --image-source assets or --image-source <directory>. random-with-replacement draws each source image independently; repeats may occur immediately. shuffle-cycle draws every source image once per shuffled cycle, reshuffling after exhaustion. sequential-cycle walks source images in sorted load order and wraps after exhaustion. For noise, only random-with-replacement is valid because there is no finite source pool.",
+        "example": "--image-source-sampling random-with-replacement",
+        "exampleSource": "generated"
+      }
+    ]
+  },
+  {
+    "category": "Video Input",
+    "options": [
+      {
+        "flags": [
+          "--video-batch-size",
+          "--batch-size-video"
+        ],
+        "primary": "--video-batch-size",
+        "type": "number",
+        "choices": null,
+        "default": "1",
+        "help": "Number of video files to include in each multimodal request. Supported with chat endpoint type for video understanding models. Each video is generated synthetically with specified duration, FPS, resolution, and codec. Set to 0 to disable video inputs. Higher batch sizes test multi-video understanding and significantly increase request payload size.",
+        "example": "--video-batch-size 1",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--video-duration"
+        ],
+        "primary": "--video-duration",
+        "type": "number",
+        "choices": null,
+        "default": "5.0",
+        "help": "Duration in seconds for each synthetically generated video clip. Combined with --video-fps, determines total frame count (frames = duration × FPS). Longer durations increase file size and processing time. Typical values: 1-10 seconds for testing. Requires FFmpeg for video generation.",
+        "example": "--video-duration 5.0",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--video-fps"
+        ],
+        "primary": "--video-fps",
+        "type": "number",
+        "choices": null,
+        "default": "4",
+        "help": "Frames per second for generated video. Higher FPS creates smoother video but increases frame count and file size. Common values: 4 (minimal motion, recommended for Cosmos models), 24 (cinematic), 30 (standard video), 60 (high frame rate). Total frames = --video-duration × FPS.",
+        "example": "--video-fps 4",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--video-width"
+        ],
+        "primary": "--video-width",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Video frame width in pixels. Must be specified together with --video-height (both or neither). Determines video resolution and file size. Common resolutions: 640×480 (SD), 1280×720 (HD), 1920×1080 (Full HD). If not specified, uses codec/format defaults.",
+        "example": "--video-width <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--video-height"
+        ],
+        "primary": "--video-height",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Video frame height in pixels. Must be specified together with --video-width (both or neither). Combined with width determines aspect ratio and total pixel count per frame. Higher resolution increases processing demands and file size.",
+        "example": "--video-height <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--video-synth-type"
+        ],
+        "primary": "--video-synth-type",
+        "type": "select",
+        "choices": [
+          "moving-shapes",
+          "grid-clock",
+          "noise"
+        ],
+        "default": "moving-shapes",
+        "help": "Algorithm for generating synthetic video content. Different types produce different visual patterns for testing. Options: moving_shapes (animated geometric shapes), grid_clock (grid with rotating clock hands), noise (random pixel frames). Content doesn't affect semantic meaning but may impact encoding efficiency and file size.",
+        "example": "--video-synth-type moving-shapes",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--video-format"
+        ],
+        "primary": "--video-format",
+        "type": "select",
+        "choices": [
+          "mp4",
+          "webm"
+        ],
+        "default": "webm",
+        "help": "Container format for generated video files. Supports webm (VP9, recommended, BSD-licensed) and mp4 (H.264/H.265, widely compatible). Format choice affects compatibility, file size, and encoding options. Use webm for open-source workflows, mp4 for maximum compatibility.",
+        "example": "--video-format mp4",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--video-codec"
+        ],
+        "primary": "--video-codec",
+        "type": "string",
+        "choices": null,
+        "default": "libvpx-vp9",
+        "help": "The video codec to use for encoding. Common options: libvpx-vp9 (CPU, BSD-licensed, default for WebM), libx264 (CPU, GPL-licensed, widely compatible), libx265 (CPU, GPL-licensed, smaller files), h264_nvenc (NVIDIA GPU), hevc_nvenc (NVIDIA GPU, smaller files). Any FFmpeg-supported codec can be used.",
+        "example": "--video-codec libvpx-vp9",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--video-audio-sample-rate"
+        ],
+        "primary": "--video-audio-sample-rate",
+        "type": "number",
+        "choices": null,
+        "default": "44100",
+        "help": "Audio sample rate in Hz or kHz for the embedded audio track. Common values: 8/8000 (telephony), 16/16000 (speech), 44.1/44100 (CD quality), 48/48000 (professional). Higher sample rates increase audio fidelity and file size.",
+        "example": "--video-audio-sample-rate 44100",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--video-audio-num-channels"
+        ],
+        "primary": "--video-audio-num-channels",
+        "type": "number",
+        "choices": null,
+        "default": "0",
+        "help": "Number of audio channels to embed in generated video files. 0 = disabled (no audio track, default), 1 = mono, 2 = stereo. When set to 1 or 2, a Gaussian noise audio track matching the video duration is muxed into each video via FFmpeg.",
+        "example": "--video-audio-num-channels 0",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--video-audio-codec"
+        ],
+        "primary": "--video-audio-codec",
+        "type": "select",
+        "choices": [
+          "aac",
+          "libvorbis",
+          "libopus"
+        ],
+        "default": null,
+        "help": "Audio codec for the embedded audio track. If not specified, auto-selects based on video format: aac for MP4, libvorbis for WebM. Options: aac, libvorbis, libopus.",
+        "example": "--video-audio-codec aac",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--video-audio-depth"
+        ],
+        "primary": "--video-audio-depth",
+        "type": "select",
+        "choices": [
+          "8",
+          "16",
+          "24",
+          "32"
+        ],
+        "default": "16",
+        "help": "Audio bit depth for the embedded audio track. Supported values: 8, 16, 24, or 32 bits. Higher bit depths provide greater dynamic range but increase file size.",
+        "example": "--video-audio-depth 8",
+        "exampleSource": "generated"
+      }
+    ]
+  },
+  {
+    "category": "Service",
+    "options": [
+      {
+        "flags": [
+          "--log-level"
+        ],
+        "primary": "--log-level",
+        "type": "select",
+        "choices": [
+          "trace",
+          "debug",
+          "info",
+          "notice",
+          "warning",
+          "success",
+          "error",
+          "critical"
+        ],
+        "default": "info",
+        "help": "Set the logging verbosity level. Controls the amount of output displayed during benchmark execution. Use TRACE for debugging ZMQ messages, DEBUG for detailed operation logs, or INFO (default) for standard progress updates.",
+        "example": "--log-level trace",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--verbose",
+          "-v"
+        ],
+        "primary": "--verbose",
+        "type": "boolean",
+        "choices": null,
+        "default": "False",
+        "help": "Equivalent to --log-level DEBUG. Enables detailed logging output showing function calls and state transitions. Also automatically switches UI to simple mode for better console visibility. Does not include raw ZMQ message logging.",
+        "example": "--verbose",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--extra-verbose",
+          "-vv"
+        ],
+        "primary": "--extra-verbose",
+        "type": "boolean",
+        "choices": null,
+        "default": "False",
+        "help": "Equivalent to --log-level TRACE. Enables the most verbose logging possible, including all ZMQ messages, internal state changes, and low-level operations. Also switches UI to simple mode. Use for deep debugging.",
+        "example": "--extra-verbose",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--record-processor-service-count",
+          "--record-processors"
+        ],
+        "primary": "--record-processor-service-count",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Number of RecordProcessor services to spawn for parallel metric computation. Higher request rates require more processors to keep up with incoming records. If not specified, automatically determined based on worker count (typically 1-2 processors per 8 workers).",
+        "example": "--record-processor-service-count <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--api-port"
+        ],
+        "primary": "--api-port",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "AIPerf API port (enables HTTP + WebSocket endpoints)",
+        "example": "--api-port <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--api-host"
+        ],
+        "primary": "--api-host",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "AIPerf API host (requires --api-port or AIPERF_API_SERVER_PORT to be set)",
+        "example": "--api-host <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--stats-interval"
+        ],
+        "primary": "--stats-interval",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Interval in seconds between realtime stats publishes (dashboards and the per-tick log block). 0 disables the log block while dashboards continue to poll. Defaults to 5s under --ui dashboard, 30s otherwise. Overrides AIPERF_UI_REALTIME_METRICS_INTERVAL.",
+        "example": "--stats-interval <value>",
+        "exampleSource": "generated"
+      }
+    ]
+  },
+  {
+    "category": "Server Metrics",
+    "options": [
+      {
+        "flags": [
+          "--server-metrics"
+        ],
+        "primary": "--server-metrics",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Server metrics collection (ENABLED BY DEFAULT). Automatically collects from inference endpoint base_url + /metrics. Optionally specify additional custom Prometheus-compatible endpoint URLs (e.g., http://node1:8081/metrics, http://node2:9090/metrics). Use --no-server-metrics to disable collection. Example: --server-metrics node1:8081 node2:9090/metrics for additional endpoints",
+        "example": "--server-metrics http://node1:8081/metrics, http://node2:9090/metrics",
+        "exampleSource": "help-text"
+      },
+      {
+        "flags": [
+          "--no-server-metrics"
+        ],
+        "primary": "--no-server-metrics",
+        "type": "boolean",
+        "choices": null,
+        "default": "False",
+        "help": "Disable server metrics collection entirely.",
+        "example": "--no-server-metrics",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--server-metrics-formats"
+        ],
+        "primary": "--server-metrics-formats",
+        "type": "select",
+        "choices": [
+          "json",
+          "csv",
+          "jsonl",
+          "parquet"
+        ],
+        "default": "[json, csv]",
+        "help": "Specify which output formats to generate for server metrics. Multiple formats can be specified (e.g., --server-metrics-formats json csv parquet).",
+        "example": "--server-metrics-formats json csv parquet",
+        "exampleSource": "help-text"
+      }
+    ]
+  },
+  {
+    "category": "Network Latency",
+    "options": [
+      {
+        "flags": [
+          "--network-latency-automatic"
+        ],
+        "primary": "--network-latency-automatic",
+        "type": "boolean",
+        "choices": null,
+        "default": "False",
+        "help": "Automatically measure network latency (DISABLED BY DEFAULT). Opens a fresh TCP connection to the endpoint throughout the run, measures the handshake RTT, and subtracts the mean from request-start-anchored latency metrics (request_latency, time_to_first_token, time_to_first_output_token). Raw metrics are preserved; adjusted values are emitted as separate network_adjusted_* metrics plus a network_rtt summary. Mutually exclusive with --network-latency-mean.",
+        "example": "--network-latency-automatic",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--network-latency-mean"
+        ],
+        "primary": "--network-latency-mean",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Set a fixed mean network RTT in milliseconds to subtract, bypassing active probing. Implicitly enables network latency adjustment. Mutually exclusive with --network-latency-automatic.",
+        "example": "--network-latency-mean <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--network-latency-ping-interval"
+        ],
+        "primary": "--network-latency-ping-interval",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Seconds between TCP-handshake RTT probes during profiling (default: 1.0s). Only applies with --network-latency-automatic.",
+        "example": "--network-latency-ping-interval <value>",
+        "exampleSource": "generated"
+      }
+    ]
+  },
+  {
+    "category": "GPU Telemetry",
+    "options": [
+      {
+        "flags": [
+          "--gpu-telemetry"
+        ],
+        "primary": "--gpu-telemetry",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Enable GPU telemetry console display and optionally specify: (1) 'pynvml' or 'amdsmi' to use a local GPU library instead of DCGM HTTP endpoints, (2) 'dashboard' for realtime dashboard mode, (3) custom DCGM exporter URLs (e.g., http://node1:9401/metrics), (4) custom metrics CSV file (e.g., custom_gpu_metrics.csv). Default: DCGM mode with localhost:9400 and localhost:9401 endpoints. Examples: --gpu-telemetry pynvml | --gpu-telemetry amdsmi | --gpu-telemetry dashboard node1:9400",
+        "example": "--gpu-telemetry http://node1:9401/metrics",
+        "exampleSource": "help-text"
+      },
+      {
+        "flags": [
+          "--no-gpu-telemetry"
+        ],
+        "primary": "--no-gpu-telemetry",
+        "type": "boolean",
+        "choices": null,
+        "default": "False",
+        "help": "Disable GPU telemetry collection entirely.",
+        "example": "--no-gpu-telemetry",
+        "exampleSource": "generated"
+      }
+    ]
+  },
+  {
+    "category": "UI",
+    "options": [
+      {
+        "flags": [
+          "--ui-type",
+          "--ui"
+        ],
+        "primary": "--ui-type",
+        "type": "select",
+        "choices": [
+          "dashboard",
+          "none",
+          "simple"
+        ],
+        "default": "dashboard",
+        "help": "Select the user interface type for displaying benchmark progress. dashboard shows real-time metrics in a Textual TUI, simple uses TQDM progress bars, none disables UI completely. Defaults to dashboard in interactive terminals, none when not a TTY (e.g., piped or redirected output). Automatically set to simple when using --verbose or --extra-verbose in a TTY.",
+        "example": "--ui-type piped or redirected output",
+        "exampleSource": "help-text"
+      }
+    ]
+  },
+  {
+    "category": "Workers",
+    "options": [
+      {
+        "flags": [
+          "--workers-max",
+          "--max-workers"
+        ],
+        "primary": "--workers-max",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Maximum number of workers to create. If not specified, the number of workers will be determined by the formula min(concurrency, (num CPUs * 0.75) - 1), with a default max cap of 32. Any value provided will still be capped by the concurrency value (if specified), but not by the max cap.",
+        "example": "--workers-max <value>",
+        "exampleSource": "generated"
+      }
+    ]
+  },
+  {
+    "category": "ZMQ Communication",
+    "options": [
+      {
+        "flags": [
+          "--zmq-host"
+        ],
+        "primary": "--zmq-host",
+        "type": "string",
+        "choices": null,
+        "default": "127.0.0.1",
+        "help": "Host address for internal ZMQ TCP communication between AIPerf services. Defaults to 127.0.0.1 (localhost) for single-machine deployments. For distributed setups, set to a reachable IP address. All internal service-to-service communication (message bus, dataset manager, workers) uses this host for TCP sockets.",
+        "example": "--zmq-host 127.0.0.1",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--zmq-ipc-path"
+        ],
+        "primary": "--zmq-ipc-path",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Directory path for ZMQ IPC (Inter-Process Communication) socket files. When using IPC transport instead of TCP, AIPerf creates Unix domain socket files in this directory for faster local communication. Auto-generated in system temp directory if not specified. Only applicable when using IPC communication backend.",
+        "example": "--zmq-ipc-path <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--zmq-dual-bind"
+        ],
+        "primary": "--zmq-dual-bind",
+        "type": "boolean",
+        "choices": null,
+        "default": "False",
+        "help": "Select the ZMQ dual-bind communication backend (IPC + TCP). All dual-bind knobs are cluster-managed; this flag only selects the discriminator and the converter routes downstream to the default.",
+        "example": "--zmq-dual-bind",
+        "exampleSource": "generated"
+      }
+    ]
+  },
+  {
+    "category": "Accuracy",
+    "options": [
+      {
+        "flags": [
+          "--accuracy-benchmark"
+        ],
+        "primary": "--accuracy-benchmark",
+        "type": "select",
+        "choices": [
+          "mmlu",
+          "mmlu-pro",
+          "aime",
+          "hellaswag",
+          "bigbench",
+          "aime24",
+          "aime25",
+          "math-500",
+          "gsm8k",
+          "gpqa-diamond",
+          "lcb-codegeneration"
+        ],
+        "default": null,
+        "help": "Accuracy benchmark to run (e.g., mmlu, aime, hellaswag). When set, enables accuracy benchmarking mode alongside performance profiling.",
+        "example": "--accuracy-benchmark mmlu, aime, hellaswag",
+        "exampleSource": "help-text"
+      },
+      {
+        "flags": [
+          "--accuracy-tasks"
+        ],
+        "primary": "--accuracy-tasks",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Specific tasks or subtasks within the benchmark to evaluate (e.g., specific MMLU subjects). Accepts comma-separated values (e.g. abstract_algebra,anatomy) or repeated flags. If not set, all tasks are included.",
+        "example": "--accuracy-tasks specific MMLU subjects",
+        "exampleSource": "help-text"
+      },
+      {
+        "flags": [
+          "--accuracy-n-shots"
+        ],
+        "primary": "--accuracy-n-shots",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Number of few-shot examples to include in the prompt. 0 means zero-shot evaluation, None uses the benchmark default (e.g. MMLU=5). Maximum 32.",
+        "example": "--accuracy-n-shots MMLU=5",
+        "exampleSource": "help-text"
+      },
+      {
+        "flags": [
+          "--accuracy-enable-cot",
+          "--accuracy-no-enable-cot"
+        ],
+        "primary": "--accuracy-enable-cot",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Enable chain-of-thought prompting for accuracy evaluation. Adds reasoning instructions to the prompt. Defaults to the benchmark's default_enable_cot metadata when unset (e.g. AIME defaults to True).",
+        "example": "--accuracy-enable-cot AIME defaults to True",
+        "exampleSource": "help-text"
+      },
+      {
+        "flags": [
+          "--accuracy-grader"
+        ],
+        "primary": "--accuracy-grader",
+        "type": "select",
+        "choices": [
+          "exact-match",
+          "math",
+          "multiple-choice",
+          "code-execution",
+          "lighteval-expr",
+          "lighteval-latex",
+          "lighteval-gpqa",
+          "lighteval_gsm8k",
+          "mmlu-pro"
+        ],
+        "default": null,
+        "help": "Override the default grader for the selected benchmark (e.g., exact_match, math, multiple_choice, code_execution). If not set, uses the benchmark's default grader.",
+        "example": "--accuracy-grader exact_match, math, multiple_choice, code_execution",
+        "exampleSource": "help-text"
+      },
+      {
+        "flags": [
+          "--accuracy-system-prompt"
+        ],
+        "primary": "--accuracy-system-prompt",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Custom system prompt to use for accuracy evaluation. Overrides any benchmark-specific system prompt.",
+        "example": "--accuracy-system-prompt <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--accuracy-verbose"
+        ],
+        "primary": "--accuracy-verbose",
+        "type": "boolean",
+        "choices": null,
+        "default": "False",
+        "help": "Enable verbose output for accuracy evaluation, showing per-problem grading details.",
+        "example": "--accuracy-verbose",
+        "exampleSource": "generated"
+      }
+    ]
+  },
+  {
+    "category": "Multi-Run",
+    "options": [
+      {
+        "flags": [
+          "--num-profile-runs"
+        ],
+        "primary": "--num-profile-runs",
+        "type": "number",
+        "choices": null,
+        "default": "1",
+        "help": "Number of profile runs to execute for confidence reporting. Must be between 1 and 10. When set to 1 (default), runs a single benchmark. When set to >1, runs multiple benchmarks and computes aggregate statistics (mean, std, confidence intervals, coefficient of variation) across runs. Useful for quantifying variance and establishing confidence in results.",
+        "example": "--num-profile-runs 1",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--profile-run-cooldown-seconds"
+        ],
+        "primary": "--profile-run-cooldown-seconds",
+        "type": "number",
+        "choices": null,
+        "default": "0.0",
+        "help": "Cooldown duration in seconds between profile runs. Only applies when --num-profile-runs > 1. Allows the system to stabilize between runs (e.g., clear caches, cool down GPUs). Default is 0 (no cooldown).",
+        "example": "--profile-run-cooldown-seconds clear caches, cool down GPUs",
+        "exampleSource": "help-text"
+      },
+      {
+        "flags": [
+          "--confidence-level"
+        ],
+        "primary": "--confidence-level",
+        "type": "number",
+        "choices": null,
+        "default": "0.95",
+        "help": "Confidence level for computing confidence intervals (0-1). Only applies when --num-profile-runs > 1. Common values: 0.90 (90%), 0.95 (95%, default), 0.99 (99%). Higher values produce wider confidence intervals.",
+        "example": "--confidence-level 0.95",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--profile-run-disable-warmup-after-first",
+          "--no-profile-run-disable-warmup-after-first"
+        ],
+        "primary": "--profile-run-disable-warmup-after-first",
+        "type": "boolean",
+        "choices": null,
+        "default": "True",
+        "help": "Disable warmup for profile runs after the first. Only applies when --num-profile-runs > 1. When True (default), only the first run includes warmup, subsequent runs measure steady-state performance for more accurate aggregate statistics. When False, all runs include warmup (useful for long cooldown periods or when testing cold-start performance).",
+        "example": "--profile-run-disable-warmup-after-first",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--set-consistent-seed",
+          "--no-set-consistent-seed"
+        ],
+        "primary": "--set-consistent-seed",
+        "type": "boolean",
+        "choices": null,
+        "default": "True",
+        "help": "Automatically set random seed for consistent workloads across runs. Only applies when --num-profile-runs > 1. When True (default), automatically sets --random-seed=42 if not specified, ensuring identical workloads across all runs for valid statistical comparison. When False, preserves None seed, resulting in different workloads per run (not recommended for confidence reporting as it produces invalid statistics). If --random-seed is explicitly set, that value is always used regardless of this setting.",
+        "example": "--set-consistent-seed",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--vary-seed-per-trial",
+          "--no-vary-seed-per-trial"
+        ],
+        "primary": "--vary-seed-per-trial",
+        "type": "boolean",
+        "choices": null,
+        "default": "False",
+        "help": "When True, derive a distinct seed for each trial of a variation via SHA-256 over (envelope_seed, variation.label, trial). When False (default), all trials of a variation share the same seed, giving pure-runtime variance for confidence intervals. Enable when you want trials to also sample different inputs (captures end-to-end variance at the cost of conflating input noise with runtime noise in the resulting confidence statistics).",
+        "example": "--vary-seed-per-trial",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--convergence-metric"
+        ],
+        "primary": "--convergence-metric",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Target metric name for adaptive convergence stopping. When set with --num-profile-runs > 1, enables adaptive mode that stops early once the metric stabilizes according to --convergence-mode. Uses --num-profile-runs as the maximum run cap. Example metrics: time_to_first_token, request_latency, inter_token_latency.",
+        "example": "--convergence-metric <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--convergence-stat"
+        ],
+        "primary": "--convergence-stat",
+        "type": "select",
+        "choices": [
+          "avg",
+          "p50",
+          "p90",
+          "p95",
+          "p99",
+          "min",
+          "max"
+        ],
+        "default": "avg",
+        "help": "Statistic to evaluate for convergence when using ci_width or cv mode. Common values: avg, p50, p90, p95, p99. Only applies when --convergence-metric is set.",
+        "example": "--convergence-stat avg",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--convergence-threshold"
+        ],
+        "primary": "--convergence-threshold",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Threshold for convergence detection. For ci_width mode: maximum CI width as a fraction of the mean. For cv mode: maximum coefficient of variation. For distribution mode: KS test p-value threshold. When unset, each mode uses its own algorithm-specific default. Only applies when --convergence-metric is set.",
+        "example": "--convergence-threshold <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--convergence-mode"
+        ],
+        "primary": "--convergence-mode",
+        "type": "select",
+        "choices": [
+          "ci-width",
+          "cv",
+          "distribution"
+        ],
+        "default": "ci-width",
+        "help": "Statistical method for convergence detection. ci_width: Stop when Student's t confidence interval width relative to mean is below threshold. cv: Stop when coefficient of variation (std/mean) is below threshold. distribution: Stop when KS test p-value indicates latest run matches prior runs (requires --export-level records or --export-level raw; rejected with --export-level summary). Only applies when --convergence-metric is set.",
+        "example": "--convergence-mode ci-width",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--parameter-sweep-cooldown-seconds"
+        ],
+        "primary": "--parameter-sweep-cooldown-seconds",
+        "type": "number",
+        "choices": null,
+        "default": "0.0",
+        "help": "Cooldown seconds between sweep variations (e.g. between --concurrency 10 and --concurrency 20). Honored by MultiRunOrchestrator when iterating plan.configs. Default 0.",
+        "example": "--parameter-sweep-cooldown-seconds between --concurrency 10 and --concurrency 20",
+        "exampleSource": "help-text"
+      },
+      {
+        "flags": [
+          "--parameter-sweep-same-seed",
+          "--no-parameter-sweep-same-seed"
+        ],
+        "primary": "--parameter-sweep-same-seed",
+        "type": "boolean",
+        "choices": null,
+        "default": "False",
+        "help": "If true, every sweep variation reuses the same random seed (correlated comparisons). If false (default), each variation derives a unique seed base_seed + variation.index so independent draws exercise different inputs. Requires --random-seed when true.",
+        "example": "--parameter-sweep-same-seed",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--parameter-sweep-mode"
+        ],
+        "primary": "--parameter-sweep-mode",
+        "type": "select",
+        "choices": [
+          "independent",
+          "repeated"
+        ],
+        "default": "repeated",
+        "help": "Execution order for sweep + multi-trial composition. 'repeated' (default) iterates trials as the outer loop and variations as the inner loop, so all variations run within trial 1, then within trial 2, etc. 'independent' inverts the loops: all trials at one variation complete before the next variation starts. Both modes produce the same total runs, only the artifact-path layout and submit order differ.",
+        "example": "--parameter-sweep-mode independent",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--sweep-type"
+        ],
+        "primary": "--sweep-type",
+        "type": "select",
+        "choices": [
+          "grid",
+          "zip"
+        ],
+        "default": "grid",
+        "help": "Topology used when multiple CLI magic-list flags (--concurrency, --request-rate, --isl, --osl, ...) are passed together. 'grid' (default) takes the Cartesian product of all lists; 'zip' pairs them element-wise (all lists must have equal length, like the YAML sweep: {type: zip} block). Ignored when only one magic-list flag is set or when the sweep is declared in YAML.",
+        "example": "--sweep-type grid",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--no-sweep-table"
+        ],
+        "primary": "--no-sweep-table",
+        "type": "boolean",
+        "choices": null,
+        "default": "False",
+        "help": "Suppress the per-cell streaming sweep table during multi-variation sweeps. Auto-suppressed when stdout is non-interactive, when the dashboard UI is active, or for single-cell sweeps.",
+        "example": "--no-sweep-table",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--search-space"
+        ],
+        "primary": "--search-space",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Adaptive-search space dimensions. Repeatable. Each value is 'path:lo,hi[:kind]', e.g. 'phases.profiling.concurrency:1,1000:int'. Mutually exclusive with magic-list flags (--concurrency 10,20,30) and with explicit sweep blocks. See docs/sweeping/bayesian-optimization.md.",
+        "example": "--search-space <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--search-metric"
+        ],
+        "primary": "--search-metric",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Metric tag to optimize, e.g. 'output_token_throughput'. Required when --search-space is set. Must match a key in RunResult.summary_metrics produced by the run (NOT the flattened '_avg' / '_p99' aggregator-suffixed key).",
+        "example": "--search-metric <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--search-stat"
+        ],
+        "primary": "--search-stat",
+        "type": "select",
+        "choices": [
+          "avg",
+          "p50",
+          "p90",
+          "p95",
+          "p99"
+        ],
+        "default": null,
+        "help": "Statistic on the metric: avg / p50 / p90 / p95 / p99. Defaults to 'avg' when omitted (set by the CLIConfig -> AIPerfConfig converter).",
+        "example": "--search-stat avg",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--search-direction"
+        ],
+        "primary": "--search-direction",
+        "type": "select",
+        "choices": [
+          "maximize",
+          "minimize"
+        ],
+        "default": null,
+        "help": "Optimization direction. Required when --search-space is set.",
+        "example": "--search-direction maximize",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--search-max-iterations"
+        ],
+        "primary": "--search-max-iterations",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Maximum number of search iterations. Each iteration runs --num-profile-runs benchmarks. Required when --search-space is set.",
+        "example": "--search-max-iterations <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--search-initial-points"
+        ],
+        "primary": "--search-initial-points",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Random Sobol points before fitting the GP. Defaults to 5 when omitted. Must be < --search-max-iterations.",
+        "example": "--search-initial-points <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--search-random-seed"
+        ],
+        "primary": "--search-random-seed",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Random seed for reproducible search trajectories. When unset, the planner uses non-deterministic randomness.",
+        "example": "--search-random-seed <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--search-planner"
+        ],
+        "primary": "--search-planner",
+        "type": "select",
+        "choices": [
+          "bayesian",
+          "monotonic-sla",
+          "smooth-isotonic",
+          "optuna"
+        ],
+        "default": null,
+        "help": "Outer-loop search planner plugin. Default bayesian is a curated Optuna preset that uses BoTorch qLogNEI/qLogNEHVI when the optional botorch extra is installed and otherwise falls back to Optuna TPE with a warning. optuna is the expert-mode alternative exposing --optuna-sampler (tpe / gp / botorch) and --optuna-acquisition. Explicit unavailable optional samplers raise. Third-party planners registered under the search_planner plugin category are accepted here. Only applies when --search-space is set.",
+        "example": "--search-planner bayesian",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--optuna-sampler"
+        ],
+        "primary": "--optuna-sampler",
+        "type": "select",
+        "choices": [
+          "gp",
+          "tpe",
+          "botorch"
+        ],
+        "default": null,
+        "help": "Optuna sampler selection. Only consulted when --search-planner=optuna. botorch is the preferred implicit default and requires the optional botorch extra; when the implicit default is unavailable, the planner warns and falls back to tpe. Explicit botorch requests raise if the optional stack is unavailable. tpe is dep-light and ships with Optuna core. gp is Optuna's native GP-EI with inequality constraints (Optuna 4.2+) but requires torch.",
+        "example": "--optuna-sampler gp",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--optuna-acquisition"
+        ],
+        "primary": "--optuna-acquisition",
+        "type": "select",
+        "choices": [
+          "logei",
+          "qlogei",
+          "qnei",
+          "qlognei",
+          "qehvi",
+          "qnehvi",
+          "qlognehvi"
+        ],
+        "default": null,
+        "help": "Acquisition function override for the Optuna BoTorch sampler. Only consulted when --search-planner=optuna AND --optuna-sampler=botorch; rejected otherwise. None (default) lets Optuna pick (single-objective unconstrained -> LogEI per Optuna v4.x). logei/qlogei make that explicit. qnei selects plain noisy EI (Letham 2017). qlognei selects qLogNoisyExpectedImprovement (Ament 2023, https://arxiv.org/abs/2310.20708) -- BoTorch's strongly recommended modern noisy-EI default; requires botorch>=0.10. Multi-objective variants (qehvi/qnehvi/qlognehvi) are accepted when objectives has length > 1; the planner rejects them on single-objective configs.",
+        "example": "--optuna-acquisition logei",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--optuna-terminator"
+        ],
+        "primary": "--optuna-terminator",
+        "type": "select",
+        "choices": [
+          "regret",
+          "emmr",
+          "none"
+        ],
+        "default": null,
+        "help": "Optional posterior-regret stopping rule layered on top of the three-signal convergence check. Only consulted when --search-planner=optuna. regret selects Optuna's RegretBoundEvaluator (Makarova et al. 2022, https://proceedings.mlr.press/v188/makarova22a.html). emmr selects EMMREvaluator (Ishibashi et al. 2023, https://proceedings.mlr.press/v206/ishibashi23a.html). Both are in the same family as Wilson 2024's PRB stopping rule and ship in Optuna core (no extra dep). none (default) disables; convergence is then driven by --search-max-iterations / --improvement-patience / --plateau-cv only.",
+        "example": "--optuna-terminator regret",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--search-percentile-pooling"
+        ],
+        "primary": "--search-percentile-pooling",
+        "type": "select",
+        "choices": [
+          "mean",
+          "pooled"
+        ],
+        "default": null,
+        "help": "Percentile aggregation strategy when --search-stat is a percentile (p50/p90/p95/p99). mean (default) computes the BO objective as the arithmetic mean of per-trial percentiles across --num-profile-runs trials. pooled walks each trial's per-request profile_export.jsonl, accumulates raw samples, and computes np.percentile over the pooled bag -- exposing more tail mass than mean-of-percentiles (correct for SLO claims; same argmax for ranking on monotone problems). pooled requires --export-level records; if the JSONL is missing the planner falls back to mean with a one-time warning. Rejected when --search-stat is avg.",
+        "example": "--search-percentile-pooling mean",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--bo-constraint-mode"
+        ],
+        "primary": "--bo-constraint-mode",
+        "type": "select",
+        "choices": [
+          "penalty",
+          "eic"
+        ],
+        "default": null,
+        "help": "Deprecated and ignored. The bayesian preset and the optuna expert mode both use Optuna's native constraints_func (Letham et al. 2019, arXiv:1706.07094), which subsumes both the soft-penalty and EIC formulations. Accepted for backwards compatibility but has no effect: the value flows through _converter_optionals._SWEEP_OPTIONAL_FIELDS to AdaptiveSearchSweep.constraint_mode (see aiperf.config.sweep.config), and that field is not read by any planner.",
+        "example": "--bo-constraint-mode penalty",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--variant",
+          "--sweep-variant"
+        ],
+        "primary": "--variant",
+        "type": "list",
+        "choices": null,
+        "default": "[]",
+        "help": "Repeatable: each occurrence describes one sweep variation. Format: '[name:] key=value, key=value, ...'. Keys are CLI flag names with the leading '--' stripped, in either kebab-case or snake_case (isl, osl, concurrency, request-rate / request_rate, request-count / request_count, benchmark-duration / benchmark_duration, ...). Multi-occurrence emits a ScenarioSweep. Mutually exclusive with magic-list flags, --search-recipe, and YAML-declared sweeps. Single-occurrence is rejected -- use the standalone --isl / --osl / --concurrency flags for a one-off.",
+        "example": "--variant value1 --variant value2",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--search-sla"
+        ],
+        "primary": "--search-sla",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "SLA filter to attach to the adaptive-search or grid path. Format: 'metric_tag:stat:op:threshold'. Stat in {avg, min, max, p1, p5, p10, p25, p50, p75, p90, p95, p99}; op in {lt, le, gt, ge}; threshold is a float. Repeatable. Example: --search-sla 'time_to_first_token:p95:lt:200' --search-sla 'request_error_rate:p99:lt:0.05'. Composes with recipe-named SLA flags (--ttft-sla-ms etc.); the final filter list is recipe filters first, then --search-sla filters in CLI order.",
+        "example": "--search-sla <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--search-sla-tier"
+        ],
+        "primary": "--search-sla-tier",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Multi-tier SLO grouping flag. Each invocation defines one tier of SLA filters. Format: 'LABEL:FILTER[,FILTER...]' or 'FILTER[,FILTER...]' (auto-labels tier_1, tier_2, ...). Requires 2-10 invocations. Example: --search-sla-tier 'fast:output_token_throughput:avg:gt:300,time_to_first_token:p95:lt:5000' --search-sla-tier 'standard:output_token_throughput:avg:gt:100,time_to_first_token:p95:lt:10000'. When used, all --search-sla filters are still parsed and compose with tier definitions.",
+        "example": "--search-sla-tier <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--search-recipe"
+        ],
+        "primary": "--search-recipe",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Named search-recipe preset that expands to an adaptive-search or sweep block. Mutually exclusive with explicit --search-* flags. Recipes are registered under the search_recipe plugin category. Example: --search-recipe max-throughput-ttft-sla --ttft-sla-ms 200.",
+        "example": "--search-recipe <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--ttft-sla-ms"
+        ],
+        "primary": "--ttft-sla-ms",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Time-to-first-token SLA threshold in milliseconds. Required by TTFT-SLA recipes (e.g. max-throughput-ttft-sla); ignored otherwise. Must be > 0 — a 0 or negative threshold yields an unsatisfiable filter. --isl-osl-pairs Paired ISL/OSL workload shapes for the pareto-sweep recipe, e.g. '128/128,512/256,2048/512'. Each pair is '/' with positive ints; pairs are comma-separated and whitespace-tolerant. Recipe-only flag; ignored unless --search-recipe pareto-sweep is set.",
+        "example": "--ttft-sla-ms max-throughput-ttft-sla",
+        "exampleSource": "help-text"
+      },
+      {
+        "flags": [
+          "--itl-sla-ms"
+        ],
+        "primary": "--itl-sla-ms",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Inter-token-latency SLA threshold in milliseconds. Required by ITL-SLA recipes (e.g. max-throughput-itl-sla); ignored otherwise. Must be > 0 — a 0 or negative threshold yields an unsatisfiable filter.",
+        "example": "--itl-sla-ms max-throughput-itl-sla",
+        "exampleSource": "help-text"
+      },
+      {
+        "flags": [
+          "--tpot-sla-ms"
+        ],
+        "primary": "--tpot-sla-ms",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Time-per-output-token SLA threshold in milliseconds. Maps to the inter_token_latency metric tag (TPOT and ITL are equivalent in this codebase). Consumed by the max-concurrency-under-sla and max-goodput-under-slo recipes; ignored otherwise. Streaming required.",
+        "example": "--tpot-sla-ms <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--e2e-sla-ms"
+        ],
+        "primary": "--e2e-sla-ms",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "End-to-end request-latency SLA threshold in milliseconds (p99). Maps to the request_latency metric tag. Consumed by the max-concurrency-under-sla and max-goodput-under-slo recipes; ignored otherwise. Available without streaming.",
+        "example": "--e2e-sla-ms <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--error-rate-sla"
+        ],
+        "primary": "--error-rate-sla",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Maximum acceptable request error rate as a fraction in (0, 1) (e.g. 0.05 = 5%). Maps to the request_error_rate metric tag (p99). Consumed by the max-concurrency-under-sla recipe; ignored otherwise. Available without streaming.",
+        "example": "--error-rate-sla 0.05 = 5%",
+        "exampleSource": "help-text"
+      },
+      {
+        "flags": [
+          "--slo-attainment-fraction"
+        ],
+        "primary": "--slo-attainment-fraction",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Minimum fraction of requests that must satisfy ALL configured per-request SLOs (TTFT/TPOT/E2E) for a configuration to be considered feasible by the goodput recipe. Bounded in (0, 1]. Default 0.95 matches DistServe's canonical attainment-fraction convention (https://arxiv.org/pdf/2401.09670). Consumed by the max-goodput-under-slo recipe; ignored otherwise.",
+        "example": "--slo-attainment-fraction <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--search-style"
+        ],
+        "primary": "--search-style",
+        "type": "select",
+        "choices": [
+          "smooth_isotonic",
+          "monotonic",
+          "bo",
+          "optuna",
+          "grid"
+        ],
+        "default": null,
+        "help": "Search strategy for the max-concurrency-under-sla recipe. 'smooth_isotonic' (default) runs PAVA + PCHIP smooth-isotonic regression-based 1D SLA-saturation search. 'monotonic' runs a 1D binary-search via the MonotonicSLASearchPlanner (~10-20 iterations). 'bo' runs penalty Bayesian Optimization (~30 iterations). 'optuna' runs the same penalty-BO formulation via the OptunaSearchPlanner (TPE/GP/BoTorch samplers; BoTorch requires the optional botorch extra). 'grid' runs a log-spaced 8-step sweep + sla_breach_knee post-process. Recipe-only flag; ignored unless --search-recipe max-concurrency-under-sla is set.",
+        "example": "--search-style smooth_isotonic",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--degradation-threshold"
+        ],
+        "primary": "--degradation-threshold",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Relative latency degradation threshold for the concurrency-ramp recipe (e.g. 0.20 = 20%). The recipe's post-process handler reports the first concurrency where p99 latency exceeds baseline * (1 + threshold). Recipe-only flag; ignored unless --search-recipe concurrency-ramp is set.",
+        "example": "--degradation-threshold 0.20 = 20%",
+        "exampleSource": "help-text"
+      },
+      {
+        "flags": [
+          "--degradation-metric-tag"
+        ],
+        "primary": "--degradation-metric-tag",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "ConcurrencyRamp post-process: metric tag for knee detection (default: request_latency). Use, e.g., 'time_to_first_token' to detect the knee on TTFT instead of end-to-end request latency. Recipe-only flag; ignored unless --search-recipe concurrency-ramp is set.",
+        "example": "--degradation-metric-tag <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--degradation-stat"
+        ],
+        "primary": "--degradation-stat",
+        "type": "select",
+        "choices": [
+          "avg",
+          "p50",
+          "p90",
+          "p95",
+          "p99"
+        ],
+        "default": null,
+        "help": "ConcurrencyRamp post-process: statistic for knee detection (default: p99). Recipe-only flag; ignored unless --search-recipe concurrency-ramp is set.",
+        "example": "--degradation-stat avg",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--isl-min"
+        ],
+        "primary": "--isl-min",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Minimum input-sequence-length for the prefill-ttft-curve recipe (default 256 when omitted). The recipe sweeps ISL on a log scale from --isl-min to --isl-max. Recipe-only flag.",
+        "example": "--isl-min <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--isl-max"
+        ],
+        "primary": "--isl-max",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Maximum input-sequence-length for the prefill-ttft-curve recipe (default 32768 when omitted). The recipe sweeps ISL on a log scale from --isl-min to --isl-max. Recipe-only flag.",
+        "example": "--isl-max <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--isl-steps"
+        ],
+        "primary": "--isl-steps",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Number of log-spaced steps for the prefill-ttft-curve recipe's ISL grid (default 8 when omitted). Must be >= 2 — a single-point ramp degenerates and post-process can't compute a baseline. Recipe-only flag.",
+        "example": "--isl-steps <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--concurrency-min"
+        ],
+        "primary": "--concurrency-min",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Lower bound for the concurrency sweep axis used by concurrency-ramp and decode-itl-curve recipes (defaults: 1 for concurrency-ramp, 1 for decode-itl-curve). Must be < --concurrency-max. Recipe-only flag.",
+        "example": "--concurrency-min <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--concurrency-max"
+        ],
+        "primary": "--concurrency-max",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Upper bound for the concurrency sweep axis used by concurrency-ramp and decode-itl-curve recipes (defaults: 1000 for concurrency-ramp, 200 for decode-itl-curve). Must be > --concurrency-min. Recipe-only flag.",
+        "example": "--concurrency-max <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--concurrency-steps"
+        ],
+        "primary": "--concurrency-steps",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Number of log-spaced steps for the concurrency sweep axis used by concurrency-ramp (default 8) and decode-itl-curve (default 6). Must be >= 2. Recipe-only flag.",
+        "example": "--concurrency-steps <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--osl-min"
+        ],
+        "primary": "--osl-min",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Minimum output-sequence-length for the decode-itl-curve recipe's OSL grid (default 64 when omitted). The recipe sweeps OSL on a log scale from --osl-min to --osl-max. Recipe-only flag.",
+        "example": "--osl-min <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--osl-max"
+        ],
+        "primary": "--osl-max",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Maximum output-sequence-length for the decode-itl-curve recipe's OSL grid (default 1024 when omitted). The recipe sweeps OSL on a log scale from --osl-min to --osl-max. Recipe-only flag.",
+        "example": "--osl-max <value>",
+        "exampleSource": "generated"
+      },
+      {
+        "flags": [
+          "--osl-steps"
+        ],
+        "primary": "--osl-steps",
+        "type": "string",
+        "choices": null,
+        "default": null,
+        "help": "Number of log-spaced steps for the decode-itl-curve recipe's OSL grid (default 4 when omitted). Must be >= 2. Recipe-only flag.",
+        "example": "--osl-steps <value>",
+        "exampleSource": "generated"
+      }
+    ]
+  }
+]

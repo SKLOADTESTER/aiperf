@@ -1,0 +1,13 @@
+{
+  "name": "aiperf-control-panel",
+  "version": "1.0.0",
+  "private": true,
+  "description": "aiperf/mlflow offline control panel - env check, form-driven command builder, run, results",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "@homebridge/node-pty-prebuilt-multiarch": "^0.14.1"
+  }
+}
