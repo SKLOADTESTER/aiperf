@@ -1488,11 +1488,83 @@
       add({
         id: "config-file-ramp-autopatch",
         level: "info",
-        title: "설정 파일 실행의 램프업은 복사본에 넣어 적용됩니다",
-        detail: "aiperf는 --config 와 함께 준 --concurrency-ramp-duration 을 무시해서, 그냥 두면 전체 사용자가 시작과 동시에 투입됩니다. 컨트롤패널이 설정 파일 복사본의 phases 에 램프업을 넣어 실행하므로 실제로 적용됩니다.",
+        title: "설정 파일 실행에도 램프업이 적용됩니다",
+        detail: "aiperf 0.13 이상은 --config 와 함께 준 --concurrency-ramp-duration 을 설정 파일의 측정 단계에 그대로 적용합니다. 그보다 오래된 aiperf는 이 값을 무시하므로, 그때는 컨트롤패널이 설정 파일 복사본에 램프업을 넣어 실행합니다.",
         fix: "",
         keys: ["concurrency-ramp-duration", "config"],
-        src: "config-ramp.js",
+        src: "aiperf 0.13+ config/flags/resolver.py _apply_phase_ramp_overrides (#1280); 0.12 이하는 config-ramp.js",
+      });
+    }
+
+    // =========================================================================
+    // 8b. aiperf 0.14에서 새로 생긴 옵션의 짝/충돌
+    // =========================================================================
+    if (isTrue("per-chunk-usage")) {
+      const missing = [];
+      if (!isTrue("use-server-token-count")) missing.push("--use-server-token-count");
+      if (!eff.usesConfigFile && !isTrue("streaming")) missing.push("--streaming");
+      const epType = val("endpoint-type");
+      if (!eff.usesConfigFile && epType && epType !== "chat") missing.push("--endpoint-type chat");
+      if (missing.length) {
+        add({
+          id: "per-chunk-usage-requirements",
+          level: "error",
+          title: "--per-chunk-usage 에 필요한 옵션이 빠졌습니다",
+          detail: `청크별 토큰 사용량은 서버가 보고한 값을 쓰는 스트리밍 채팅 요청에서만 의미가 있어서, aiperf가 시작을 거부합니다. 빠진 것: ${missing.join(", ")}.`,
+          fix: `${missing.join(", ")} 을(를) 함께 지정하거나 --per-chunk-usage 를 빼세요.`,
+          keys: ["per-chunk-usage", "use-server-token-count", "streaming", "endpoint-type"],
+          src: "config/endpoint.py (per_chunk_usage 검증)",
+        });
+      }
+    }
+    if (has("system-prompt") || has("system-prompt-file")) {
+      const clash = [];
+      if (has("system-prompt") && has("system-prompt-file")) clash.push("--system-prompt 와 --system-prompt-file");
+      const prefixKeys = ["shared-system-prompt-length", "num-prefix-prompts", "prefix-prompt-length"].filter(has);
+      if (prefixKeys.length) clash.push(`시스템 프롬프트 옵션과 ${prefixKeys.map((k) => "--" + k).join(", ")}`);
+      if (clash.length) {
+        add({
+          id: "system-prompt-exclusive",
+          level: "error",
+          title: "시스템 프롬프트 옵션이 겹칩니다",
+          detail: `${clash.join("; ")} 은(는) 함께 쓸 수 없습니다. 모두 대화 앞에 붙는 시스템 메시지를 정하는 방법이라 aiperf가 하나만 받습니다.`,
+          fix: "실제 프롬프트를 그대로 보내려면 --system-prompt-file 하나만, 길이만 맞춘 합성 문장을 쓰려면 --shared-system-prompt-length 만 남기세요.",
+          keys: ["system-prompt", "system-prompt-file", ...prefixKeys],
+          src: "config/dataset/system_prompt.py",
+        });
+      }
+    }
+    if ((val("auth-type") === "sigv4" || has("sagemaker-endpoint-name")) && !has("aws-region")) {
+      add({
+        id: "sigv4-requires-region",
+        level: "error",
+        title: "AWS 리전이 필요합니다",
+        detail: "SigV4 서명(SageMaker 엔드포인트 포함)은 리전이 서명 범위에 들어가서, --aws-region 없이는 요청을 만들 수 없습니다.",
+        fix: "--aws-region 에 엔드포인트가 있는 리전(예: ap-northeast-2)을 지정하세요.",
+        keys: ["aws-region", "auth-type", "sagemaker-endpoint-name"],
+        src: "config/endpoint.py (aws_region: Required when auth_type='sigv4')",
+      });
+    }
+    if (has("random-range-ratio") && (!has("prompt-input-tokens-mean") || !has("prompt-output-tokens-mean"))) {
+      add({
+        id: "random-range-ratio-requires-isl-osl",
+        level: "error",
+        title: "--random-range-ratio 는 입력·출력 길이를 모두 지정해야 합니다",
+        detail: "길이 범위를 평균 기준 비율로 정하는 옵션이라, 기준이 될 입력 길이(--isl)와 출력 길이(--osl)가 둘 다 있어야 합니다. 기본 평균은 없습니다.",
+        fix: "--prompt-input-tokens-mean(--isl)과 --prompt-output-tokens-mean(--osl)을 함께 지정하세요.",
+        keys: ["random-range-ratio", "prompt-input-tokens-mean", "prompt-output-tokens-mean"],
+        src: "--random-range-ratio 도움말 (Requires both --isl and --osl)",
+      });
+    }
+    if (isTrue("end-conversation-on-truncation") && /ignore_eos\s*:\s*true/i.test(String(val("extra-inputs") || ""))) {
+      add({
+        id: "truncation-end-vs-ignore-eos",
+        level: "warn",
+        title: "잘린 대화 종료와 ignore_eos 가 함께 켜져 있습니다",
+        detail: "ignore_eos:true 는 모든 턴을 출력 길이 상한까지 생성하게 하므로, 모든 턴이 ‘잘린 것’으로 처리되어 멀티턴 대화가 첫 턴에서 끝납니다.",
+        fix: "멀티턴 흐름을 측정하려면 ignore_eos:true 를 빼거나 --end-conversation-on-truncation 을 끄세요.",
+        keys: ["end-conversation-on-truncation", "extra-inputs"],
+        src: "--end-conversation-on-truncation 도움말 (Conflicts with --extra-inputs ignore_eos:true)",
       });
     }
 

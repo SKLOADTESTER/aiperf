@@ -6,6 +6,8 @@
 
 LLM 벤치마크에 익숙하지 않은 엔지니어도 설정 → 실행 → 결과 분석까지 할 수 있게 만드는 것이 목표입니다.
 
+**지원 버전**: aiperf **0.14.0** (MLflow 3.18.0, Python 3.11). 옵션 화면은 aiperf 0.14.0의 `aiperf profile --help`로 만든 스키마(옵션 281개)를 씁니다.
+
 ## 주요 기능
 
 - **테스트 종류 선택**: 홈 화면에서 성능테스트, 부하테스트(스윕), 비교테스트(서버 A/B), 직전수행 재테스트 중 하나를 고릅니다.
@@ -56,6 +58,14 @@ powershell -ExecutionPolicy Bypass -File build-windows.ps1
 
 보안 오류로 실행되지 않으면 번들 폴더에서 `Get-ChildItem -Recurse | Unblock-File`을 실행한 뒤 다시 시도하세요.
 
+## aiperf 버전을 올릴 때
+
+1. 새 버전을 설치한 Python에서 `aiperf profile --help`를 넓은 터미널(`COLUMNS=250`)로 저장합니다.
+2. `node control-panel/tools/parse-help.js <help.txt> control-panel/data/options-schema.json`으로 스키마를 다시 만들고, `node control-panel/tools/enrich-examples.js`로 예시를 채웁니다.
+3. 새 옵션의 한국어 설명을 `control-panel/data/i18n-ko.json`에 추가합니다.
+4. 새 버전으로 `pip freeze`한 결과로 `requirements-lock.txt`를 갱신합니다. 플랫폼 전용 패키지에는 환경 마커를 붙입니다.
+5. `public/option-rules.js`의 옵션 점검 규칙이 원본의 검증 코드와 맞는지 확인합니다.
+
 ## 개발 실행
 
 ```bash
@@ -74,7 +84,7 @@ aiperf가 설치된 Python이 필요합니다. 경로는 제어판의 **실행 �
 
 | 구성 요소 | 출처 | 라이선스 | 이 저장소에서의 형태 |
 |---|---|---|---|
-| aiperf | https://github.com/ai-dynamo/aiperf | Apache-2.0 | 포함하지 않음. 빌드 시 PyPI에서 설치 (`control-panel/data/requirements-lock.txt`) |
+| aiperf | https://github.com/ai-dynamo/aiperf | Apache-2.0 | 포함하지 않음. 빌드 시 PyPI에서 0.14.0 설치 (`control-panel/data/requirements-lock.txt`) |
 | MLflow | https://github.com/mlflow/mlflow | Apache-2.0 | 포함하지 않음. 빌드 시 PyPI에서 설치 |
 | xterm.js | https://github.com/xtermjs/xterm.js | MIT | `control-panel/public/vendor/xterm/`에 포함 |
 | node-pty prebuilt | https://github.com/homebridge/node-pty-prebuilt-multiarch | MIT | 포함하지 않음. `npm install`로 설치 |

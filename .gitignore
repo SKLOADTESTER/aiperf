@@ -24,3 +24,4 @@ control-panel/data/recorded-configs/*
 Thumbs.db
 .DS_Store
 .vscode/
+offline-bundle/requirements-windows.txt

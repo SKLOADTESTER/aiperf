@@ -1,7 +1,7 @@
 {
   "categoryNotes": {
-    "--public-dataset": "미리 준비된 공개 벤치마크 데이터셋을 자동으로 다운로드해 사용합니다. sharegpt(실제 대화 로그), aimo/aime(수학 경시), spec-bench 계열(코드/수학/추론 스펙 벤치마크), librispeech/voxpopuli/gigaspeech(음성), semianalysis-cc-traces-weka 계열(실제 트래픽 재현용 트레이스) 등이 대표적입니다. 개별 이름은 대부분 데이터셋 고유명사라 번역하지 않았습니다.",
-    "--custom-dataset-type": "--input-file로 제공한 데이터의 형식을 지정합니다. single-turn/multi-turn(직접 만든 JSONL 대화), mooncake-trace/bailian-trace/baseten-trace(타임스탬프 포함 실제 트래픽 재현), random-pool(재사용 가능한 프롬프트 폴더), speed-bench-* 계열(코딩/수학/추론 등 영역별 표준 벤치마크 프리셋)이 대표적입니다.",
+    "--public-dataset": "미리 준비된 공개 벤치마크 데이터셋을 자동으로 다운로드해 사용합니다. sharegpt(실제 대화 로그), aimo/aime(수학 경시), speed-bench-* 계열(코딩/수학/추론 등 영역별 SPEED-Bench, aiperf 0.14부터 여기로 이동), mooncake-hf(HuggingFace의 Mooncake 트레이스), h-cua-perf, librispeech/voxpopuli/gigaspeech(음성), semianalysis-cc-traces-weka 계열(실제 트래픽 재현용 트레이스) 등이 대표적입니다. 개별 이름은 대부분 데이터셋 고유명사라 번역하지 않았습니다. 인터넷이 없는 환경에서는 미리 캐시해 둔 데이터셋만 쓸 수 있습니다.",
+    "--custom-dataset-type": "--input-file로 제공한 데이터의 형식을 지정합니다. single-turn/multi-turn(직접 만든 JSONL 대화), mooncake-trace/bailian-trace/baseten-trace(타임스탬프 포함 실제 트래픽 재현), random-pool(재사용 가능한 프롬프트 폴더), tracelab, h-cua-perf 등이 대표적입니다. aiperf 0.14부터 SPEED-Bench 영역별 데이터셋은 --public-dataset에서 고릅니다.",
     "--request-rate": "LoadRunner의 \"pacing으로 목표 TPS 맞추기\"와 목적이 같은 옵션입니다. --concurrency(동시 세션 수를 유지 - 하나 끝나면 즉시 다음 요청)와는 완전히 다른 축이에요: --request-rate는 서버 응답이 오든 안 오든 상관없이 그냥 목표 TPS대로 계속 요청을 쏘는 open-loop 방식입니다. 그래서 서버가 느려지면 in-flight 요청이 계속 쌓일 수 있는데, 그게 싫으면 --concurrency를 안전장치로 같이 걸어서 동시 요청 수 상한을 두면 됩니다(두 옵션은 함께 쓸 수 있음). 순수하게 \"이 TPS를 버틸 수 있나\"만 보고 싶으면 --concurrency 없이 --request-rate만 쓰세요."
   },
   "options": {
@@ -39,7 +39,8 @@
         "nim-rankings": "NVIDIA NIM 순위재산정 API",
         "solido-rag": "Solido RAG(검색 증강 생성) API",
         "raw": "가공하지 않은 원본 요청/응답 형식",
-        "template": "사용자 정의 템플릿 기반 형식"
+        "template": "사용자 정의 템플릿 기반 형식",
+        "audio-transcription": "음성 인식(전사) API (OpenAI /v1/audio/transcriptions 형식)"
       }
     },
     "--streaming": {
@@ -77,7 +78,8 @@
     "--transport": {
       "helpKo": "요청 전송에 사용할 프로토콜. 보통 URL 스킴에서 자동 감지되므로 직접 지정할 일은 거의 없습니다.",
       "choicesKo": {
-        "http": "HTTP(S) 기반 전송"
+        "http": "HTTP(S) 기반 전송",
+        "sagemaker": "AWS SageMaker 런타임 호출 (SigV4 서명)"
       }
     },
     "--use-legacy-max-tokens": {
@@ -101,7 +103,9 @@
       "helpKo": "요청 바디의 형식.",
       "choicesKo": {
         "application/json": "JSON (기본값)",
-        "multipart/form-data": "폼 데이터 형식 (일부 비디오 생성 API 등에서 필요)"
+        "multipart/form-data": "폼 데이터 형식 (일부 비디오 생성 API 등에서 필요)",
+        "application-json": "JSON 본문으로 전송",
+        "multipart-form-data": "multipart/form-data로 전송 (파일 업로드형 API)"
       }
     },
     "--session-header": {
@@ -117,7 +121,7 @@
       "helpKo": "모든 요청에 포함할 커스텀 HTTP 헤더. 여러 번 지정 가능합니다."
     },
     "--input-file": {
-      "helpKo": "커스텀 데이터셋 파일 또는 폴더 경로. --custom-dataset-type과 함께 사용합니다."
+      "helpKo": "커스텀 데이터셋 파일 또는 폴더 경로. aiperf 0.14부터는 원격 주소(hf://조직/저장소, s3://버킷/키, https://...)도 받아 실행 전에 내려받습니다. --custom-dataset-type과 함께 사용합니다."
     },
     "--public-dataset": {
       "helpKo": "미리 준비된 공개 벤치마크 데이터셋을 자동으로 다운로드해 사용합니다. --custom-dataset-type과는 동시에 사용할 수 없습니다."
@@ -205,7 +209,7 @@
       "helpKo": "auto-plot이 실패하면 전체 명령도 실패로 처리합니다 (기본은 경고만 하고 계속 진행)."
     },
     "--export-outputs-json": {
-      "helpKo": "각 요청에 대해 실제로 생성된 텍스트 응답을 outputs.json 파일로 저장합니다."
+      "helpKo": "각 요청에 대해 모델이 생성한 응답 텍스트를 outputs.json 파일로 저장합니다. --export-level raw를 쓰면 자동으로 켜집니다."
     },
     "--otel-url": {
       "helpKo": "OpenTelemetry(OTLP/HTTP) 메트릭을 보낼 엔드포인트 주소."
@@ -451,7 +455,8 @@
       "helpKo": "합성 프롬프트 텍스트의 소재.",
       "choicesKo": {
         "sonnet": "셰익스피어 소네트 텍스트",
-        "coding": "코드/터미널 출력/JSON/에러 트레이스/git diff 같은 실제 개발 관련 콘텐츠"
+        "coding": "코드/터미널 출력/JSON/에러 트레이스/git diff 같은 실제 개발 관련 콘텐츠",
+        "random": "토크나이저 어휘에서 무작위 토큰을 뽑아 만든 문장 (vLLM bench의 random 데이터셋과 동일)"
       }
     },
     "--prompt-prefix-pool-size": {
@@ -473,7 +478,9 @@
         "system-prefix": "시스템 메시지 맨 앞에 삽입",
         "system-suffix": "시스템 메시지 맨 뒤에 삽입",
         "first-turn-prefix": "첫 턴 맨 앞에 삽입",
-        "first-turn-suffix": "첫 턴 맨 뒤에 삽입"
+        "first-turn-suffix": "첫 턴 맨 뒤에 삽입",
+        "warmup-isolation-system": "워밍업 요청만 시스템 메시지에 고유값을 붙여 측정 구간과 캐시를 분리",
+        "warmup-isolation-first-turn": "워밍업 요청만 첫 턴에 고유값을 붙여 측정 구간과 캐시를 분리"
       }
     },
     "--rankings-passages-mean": {
@@ -728,7 +735,8 @@
         "math-500": "수학 문제 500개",
         "gpqa-diamond": "대학원 수준 어려운 질의응답",
         "lcb-codegeneration": "코드 생성 벤치마크",
-        "gsm8k": "초중등 수준 수학 문장제"
+        "gsm8k": "초중등 수준 수학 문장제",
+        "gsm8-k": "GSM8K 초등 수학 문제 정확도"
       }
     },
     "--accuracy-tasks": {
@@ -751,7 +759,8 @@
         "lighteval-latex": "LightEval LaTeX 수식 채점기",
         "lighteval-gpqa": "LightEval GPQA 채점기",
         "mmlu-pro": "MMLU-Pro 전용 채점기",
-        "lighteval_gsm8k": "LightEval GSM8K 채점기"
+        "lighteval_gsm8k": "LightEval GSM8K 채점기",
+        "lighteval-gsm8-k": "lighteval 방식의 GSM8K 채점"
       }
     },
     "--accuracy-system-prompt": {
@@ -988,6 +997,108 @@
     },
     "--osl-steps": {
       "helpKo": "decode-itl-curve 레시피의 출력 길이 스윕 단계 수."
+    },
+    "--per-chunk-usage": {
+      "helpKo": "스트리밍 응답의 청크마다 누적 토큰 사용량을 받도록 요청합니다(stream_options.continuous_usage_stats). 서버가 첫 청크에 여러 토큰을 묶어 보낼 때 ITL·사용자당 TPS가 부풀려지는 문제를 바로잡습니다. vLLM·TRT-LLM처럼 이를 지원하는 서버에서만 쓰고, --use-server-token-count가 함께 필요합니다."
+    },
+    "--allow-empty-content": {
+      "helpKo": "스트리밍 채팅 응답에서 내용이 빈 청크도 응답 시점으로 기록합니다. TTFT 등 응답 타임라인 기반 지표가 달라지며, 빈 문자열은 토큰으로 세지 않습니다."
+    },
+    "--reset-kv-cache": {
+      "helpKo": "측정 구간(셀)마다 한 번씩 서버에 POST를 보내 KV 캐시를 비웁니다. 이전 실행의 캐시 적중이 결과에 섞이지 않게 할 때 씁니다."
+    },
+    "--reset-kv-cache-path": {
+      "helpKo": "KV 캐시 초기화 요청을 보낼 상대 경로 (기본값 /reset_prefix_cache)."
+    },
+    "--reset-kv-cache-timeout-seconds": {
+      "helpKo": "KV 캐시 초기화 요청의 타임아웃(초)."
+    },
+    "--server-profiler": {
+      "helpKo": "프로파일링 구간의 시작과 끝에 서버 프로파일러 시작/중지 요청을 보냅니다."
+    },
+    "--server-profiler-url": {
+      "helpKo": "프로파일러 제어 서버 주소. 추론 서버와 다를 때 지정하며, 여러 대면 반복해서 씁니다. 기본값은 추론 엔드포인트 주소입니다."
+    },
+    "--server-profiler-start-path": {
+      "helpKo": "프로파일러 시작 요청 경로 (기본값 /start_profile)."
+    },
+    "--server-profiler-stop-path": {
+      "helpKo": "프로파일러 중지 요청 경로 (기본값 /stop_profile)."
+    },
+    "--server-profiler-start-body": {
+      "helpKo": "프로파일러 시작 요청에 함께 보낼 JSON 본문. 예: {\"num_steps\":20,\"output_dir\":\"/tmp/profiles\"}"
+    },
+    "--server-profiler-timeout-seconds": {
+      "helpKo": "프로파일러 제어 요청의 타임아웃(초)."
+    },
+    "--auth-type": {
+      "helpKo": "요청 서명 방식. sigv4를 고르면 모든 요청에 AWS SigV4 서명을 붙이며, 이때 --api-key는 무시됩니다.",
+      "choicesKo": {
+        "sigv4": "AWS Signature Version 4 서명"
+      }
+    },
+    "--aws-region": {
+      "helpKo": "SigV4 서명에 쓸 AWS 리전 (예: us-east-1). --auth-type sigv4일 때 필수입니다."
+    },
+    "--aws-profile": {
+      "helpKo": "사용할 AWS 자격 증명 프로필 이름. 비우면 환경 변수, 인스턴스 역할, ~/.aws/credentials 기본 프로필 순으로 찾습니다."
+    },
+    "--aws-service": {
+      "helpKo": "SigV4 서명 대상 서비스 이름 (예: execute-api, sagemaker, bedrock). API 이름과 다를 수 있습니다: sagemaker-runtime은 sagemaker, bedrock-runtime은 bedrock으로 서명합니다."
+    },
+    "--sagemaker-endpoint-name": {
+      "helpKo": "호출할 AWS SageMaker 엔드포인트 이름. --aws-region과 이것만 지정하면 SageMaker 전송 방식과 SigV4 서명이 자동으로 켜지고, 주소도 /endpoints/{이름}/invocations로 자동 구성됩니다."
+    },
+    "--sagemaker-target-model": {
+      "helpKo": "다중 모델 엔드포인트에서 호출할 TargetModel 값. 단일 모델 엔드포인트에 보내면 거부되며, 스트리밍 요청에는 보내지 않습니다."
+    },
+    "--sagemaker-inference-component-name": {
+      "helpKo": "여러 추론 컴포넌트를 호스팅하는 엔드포인트에서 대상 InferenceComponentName."
+    },
+    "--sagemaker-target-variant": {
+      "helpKo": "트래픽 분할을 무시하고 모든 요청을 보낼 프로덕션 변형(variant). A/B 배포 중 한 변형만 따로 측정할 때 씁니다."
+    },
+    "--hf-mooncake-dataset": {
+      "helpKo": "Mooncake 형식 트레이스를 담은 HuggingFace 저장소. 지정하면 --public-dataset mooncake_hf가 자동 선택되며, 다른 데이터셋과 함께 쓸 수 없습니다."
+    },
+    "--hf-mooncake-split": {
+      "helpKo": "mooncake_hf 데이터셋의 split (예: train, test). 기본값은 test입니다."
+    },
+    "--mooncake-trace-to-hf-mapping": {
+      "helpKo": "Mooncake 필드를 HuggingFace 컬럼에 연결합니다. 형식: MOONCAKE필드=HF컬럼 (messages, session_id, tools, output_length 등). mooncake_hf 전용입니다."
+    },
+    "--weka-nested-timestamp-basis": {
+      "helpKo": "Weka 트레이스의 하위 에이전트 타임스탬프 해석 방식.",
+      "choicesKo": {
+        "auto": "데이터를 보고 자동 판단 (기본값)",
+        "absolute": "루트 트레이스 기준 절대 시각으로 해석",
+        "relative": "하위 에이전트 시작 시각 기준 상대 시각으로 해석"
+      }
+    },
+    "--random-range-ratio": {
+      "helpKo": "입력·출력 길이(ISL/OSL)를 평균 주변의 비율 구간에서 균등하게 뽑습니다(vLLM bench와 같은 방식). 예: 0.3이면 평균의 ±30% (vllm 스타일). --isl과 --osl을 모두 직접 지정해야 하고, --seq-dist와 함께 쓸 수 없습니다."
+    },
+    "--random-corpus-style": {
+      "helpKo": "--prompt-corpus random 사용 시 어느 벤치마크 도구의 방식을 따를지 고릅니다.",
+      "choicesKo": {
+        "vllm": "vllm bench serve와 동일: 평균 기준 대칭 구간, 특수 토큰 제외 (기본값)",
+        "sglang": "sglang benchmark(random-ids)와 동일: 평균 이하 구간, 전체 어휘 사용"
+      }
+    },
+    "--system-prompt": {
+      "helpKo": "모든 대화 앞에 똑같이 붙일 시스템 프롬프트 문장. 실제 서비스의 시스템 프롬프트를 재현할 때 씁니다. --system-prompt-file, --shared-system-prompt-length, 접두 프롬프트 옵션과 함께 쓸 수 없습니다."
+    },
+    "--system-prompt-file": {
+      "helpKo": "시스템 프롬프트가 담긴 UTF-8 텍스트 파일 경로. 긴 실제 프롬프트는 따옴표 처리 문제가 없도록 이 옵션을 권장합니다."
+    },
+    "--cache-bust-media-uuids": {
+      "helpKo": "재실행 때 vLLM 멀티모달 캐시에 적중하지 않도록 이미지 등 미디어 UUID 뒤에 고유값을 붙입니다. RID 계열 --cache-bust 대상과 --endpoint-type chat이 필요합니다."
+    },
+    "--warmup-requests-per-lane": {
+      "helpKo": "에이전트형 워크로드에서 동시성 레인마다 추가로 보낼 캐시 워밍업 요청 수. 예: 10에 동시성 16이면 160건을 더 보냅니다. --agentic-cache-warmup-duration과 함께 쓸 수 없습니다."
+    },
+    "--end-conversation-on-truncation": {
+      "helpKo": "멀티턴 대화에서 서버가 출력 길이 제한으로 답을 자른 턴이 나오면 그 대화의 남은 턴을 건너뜁니다. 잘린 턴 자체는 측정됩니다. 미지정 시 SPEED-Bench 정성 데이터셋에서만 켜집니다. --extra-inputs ignore_eos:true와 함께 쓰면 안 됩니다."
     }
   }
 }

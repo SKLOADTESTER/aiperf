@@ -104,8 +104,11 @@ function buildArgs(schema, config, artifactRoot, autoTimestampFolder) {
 
     if (option.type === "boolean") {
       const wantTrue = raw === true || raw === "true";
+      // 기본값이 없는 3상태 불리언(--auto-plot 등: 미지정이면 aiperf가 결정)은 사용자가
+      // true/false를 골랐다면 어느 쪽이든 명시적으로 내보낸다.
+      const triState = option.default === null || option.default === undefined;
       const defaultTrue = option.default === "True";
-      if (wantTrue === defaultTrue) continue; // matches default, nothing to emit
+      if (!triState && wantTrue === defaultTrue) continue; // matches default, nothing to emit
       if (wantTrue) {
         args.push(option.primary);
       } else {

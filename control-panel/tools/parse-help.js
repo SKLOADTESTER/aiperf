@@ -15,15 +15,17 @@ const categories = [];
 let current = null;
 let currentEntry = null;
 
+// rich는 터미널/인코딩에 따라 둥근 모서리(╭╮╰╯) 또는 각진 모서리(┌┐└┘) 박스를 그린다
+// (aiperf 0.14를 임베디드 Python에서 파이프로 실행하면 각진 모서리로 나온다) - 둘 다 받는다.
 for (const rawLine of lines) {
-  const headerMatch = rawLine.match(/^╭─+\s*(.+?)\s*─*╮\s*$/);
+  const headerMatch = rawLine.match(/^[╭┌]─+\s*(.+?)\s*─*[╮┐]\s*$/);
   if (headerMatch) {
     current = { name: headerMatch[1].trim(), options: [] };
     categories.push(current);
     currentEntry = null;
     continue;
   }
-  if (/^╰─+╯\s*$/.test(rawLine)) {
+  if (/^[╰└]─+[╯┘]\s*$/.test(rawLine)) {
     current = null;
     currentEntry = null;
     continue;
@@ -71,6 +73,12 @@ function finalize(entry) {
   else if (choices) type = "select";
   else if (def && /^-?\d+(\.\d+)?$/.test(def)) type = "number";
   else if (def && /^\[.*\]$/.test(def)) type = "list-default";
+  // `--foo --no-foo` 짝이 있는데 [default: ...] 표기가 없는 플래그(예: --auto-plot,
+  // --end-conversation-on-truncation)는 값을 받지 않는 3상태 불리언이다(미지정 = aiperf가
+  // 상황에 따라 결정). 문자열로 두면 "--auto-plot <값>"처럼 잘못된 명령이 만들어진다.
+  if (type === "string" && def === null && entry.flags.includes("--no-" + entry.flags[0].replace(/^--/, ""))) {
+    type = "boolean";
+  }
 
   // primary flag = longest-looking canonical one (aiperf lists canonical first typically)
   const primary = entry.flags[0];
