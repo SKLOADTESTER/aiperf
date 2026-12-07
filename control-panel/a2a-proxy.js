@@ -62,7 +62,9 @@ class ScriptRunner {
     if (this.child && this.child.connected) return this.child;
     const allowRead = (p) => `--allow-fs-read=${p}`;
     const child = fork(RUNNER_PATH, [], {
-      execArgv: [PERMISSION_FLAG, allowRead(RUNNER_PATH), allowRead(this.attachmentDir + path.sep + "*"), allowRead(this.attachmentDir), "--no-warnings"],
+      // 첨부 폴더는 "폴더\*" 하나만 허용한다(하위 폴더 포함, 이름이 비슷한 형제 폴더는 불허). 번들의 Node 20.18은
+      // "폴더\*"와 "폴더"를 함께 주면 권한 트리 생성 중 assertion(!path_prefix.empty())으로 자식이 즉시 죽는다.
+      execArgv: [PERMISSION_FLAG, allowRead(RUNNER_PATH), allowRead(this.attachmentDir + path.sep + "*"), "--no-warnings"],
       stdio: ["ignore", "ignore", "pipe", "ipc"],
       env: {}, // 서버 환경변수(토큰 등)를 넘기지 않는다
       windowsHide: true,
