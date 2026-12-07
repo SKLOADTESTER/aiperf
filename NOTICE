@@ -1,11 +1,12 @@
-AIPerf Control Panel
+Ares for aiperf
 Copyright 2025-2026 SKLOADTESTER
 
 This product is licensed under the Apache License, Version 2.0 (see LICENSE).
 
-This product is a separate control panel that runs on top of aiperf
+Ares is a separate control panel that runs on top of aiperf
 (https://github.com/ai-dynamo/aiperf), which is developed by NVIDIA
 CORPORATION & AFFILIATES and licensed under the Apache License, Version 2.0.
+Ares is not a fork or an official distribution of aiperf.
 aiperf source code is not included in this repository; it is installed
 from PyPI at build time.
 

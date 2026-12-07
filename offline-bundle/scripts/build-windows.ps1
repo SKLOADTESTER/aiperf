@@ -1,4 +1,4 @@
-﻿# 인터넷이 되는 Windows 머신에서 실행 -> aiperf-offline-bundle-windows.zip 생성
+﻿# 인터넷이 되는 Windows 머신에서 실행 -> ares-offline-bundle-windows-v<버전>.zip 생성
 # 사용법: powershell -ExecutionPolicy Bypass -File build-windows.ps1
 param(
   [string]$PythonVersion = "3.11.9",
@@ -213,7 +213,7 @@ def lic(d):
     raw = (md.get('License') or '').strip().splitlines()
     return raw[0][:80] if raw else 'UNKNOWN'
 rows = sorted({(d.metadata['Name'], d.version, lic(d)) for d in m.distributions()}, key=lambda r: r[0].lower())
-out = ['AIPerf offline bundle v' + app_version + ' - third-party components', '',
+out = ['Ares for aiperf offline bundle v' + app_version + ' - third-party components', '',
        'Each component is distributed under its own license; full license texts are in the',
        'package folders under runtime/Lib/site-packages (*.dist-info) and control-panel/node_modules.', '',
        '[Runtimes]',
@@ -246,7 +246,7 @@ try { $gitCommit = (& git -C $RepoRoot rev-parse --short HEAD 2>$null) } catch {
 if ([string]::IsNullOrEmpty($gitCommit)) { $gitCommit = "unknown" }
 Invoke-Native (Join-Path $RuntimeDir "python.exe") @("-c", $infoSnippet, $Dist, $AppVersion, $nodeVersion, $gitCommit)
 
-$zipPath = Join-Path $Root "aiperf-offline-bundle-windows-v$AppVersion.zip"
+$zipPath = Join-Path $Root "ares-offline-bundle-windows-v$AppVersion.zip"
 Remove-Item $zipPath -ErrorAction SilentlyContinue
 # Compress-Archive는 1GB+/파일 수 많은 트리에서 종종 "Stream was not readable" 오류로
 # 일부 파일을 건너뛰고도 성공한 것처럼 끝내는 경우가 있어, .NET ZipFile API를 직접 사용한다.

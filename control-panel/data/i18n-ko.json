@@ -664,10 +664,10 @@
       "helpKo": "메트릭 계산을 병렬 처리할 RecordProcessor 개수. 처리량이 높을수록 더 많이 필요."
     },
     "--api-port": {
-      "helpKo": "AIPerf 자체 API 서버 포트 (HTTP+WebSocket 활성화)."
+      "helpKo": "aiperf 자체 API 서버 포트 (HTTP+WebSocket 활성화)."
     },
     "--api-host": {
-      "helpKo": "AIPerf API 서버 호스트 (--api-port와 함께 사용)."
+      "helpKo": "aiperf API 서버 호스트 (--api-port와 함께 사용)."
     },
     "--stats-interval": {
       "helpKo": "실시간 통계를 갱신하는 주기(초). 0이면 로그 출력은 끄고 대시보드 폴링만 유지."
@@ -714,7 +714,7 @@
       "helpKo": "생성할 워커(작업 프로세스) 최대 개수. 지정 안 하면 CPU 코어 수와 동시성 값을 기준으로 자동 계산됩니다."
     },
     "--zmq-host": {
-      "helpKo": "AIPerf 내부 서비스 간 통신(ZMQ)에 사용할 호스트 주소. 기본은 127.0.0.1(로컬)."
+      "helpKo": "aiperf 내부 서비스 간 통신(ZMQ)에 사용할 호스트 주소. 기본은 127.0.0.1(로컬)."
     },
     "--zmq-ipc-path": {
       "helpKo": "ZMQ IPC(프로세스 간 통신) 소켓 파일을 둘 디렉토리. TCP 대신 로컬 고속 통신을 쓸 때 사용."

@@ -41,7 +41,7 @@ if (Test-Path $bundleInfo) {
 Write-Host "[2/2] 재압축"
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
-$zipPath = Join-Path $Root "aiperf-offline-bundle-windows-v$AppVersion.zip"
+$zipPath = Join-Path $Root "ares-offline-bundle-windows-v$AppVersion.zip"
 Remove-Item $zipPath -ErrorAction SilentlyContinue
 [System.IO.Compression.ZipFile]::CreateFromDirectory($Dist, $zipPath, [System.IO.Compression.CompressionLevel]::Optimal, $false)
 $fileCount = (Get-ChildItem -Recurse -File $Dist).Count

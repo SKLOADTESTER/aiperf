@@ -1,8 +1,8 @@
-# AIPerf 제어판
+# Ares for aiperf
 
-[aiperf](https://github.com/ai-dynamo/aiperf)(LLM 추론 서버 벤치마크 CLI)를 웹 화면에서 쓰게 해 주는 제어판과, 인터넷이 없는 Windows 환경용 오프라인 번들 빌드 스크립트입니다.
+**Ares**는 [aiperf](https://github.com/ai-dynamo/aiperf)(LLM 추론 서버 벤치마크 CLI)를 웹 화면에서 쓰게 해 주는 제어판과, 인터넷이 없는 Windows 환경용 오프라인 번들 빌드 스크립트입니다.
 
-> **원본 프로젝트**: 벤치마크 엔진인 aiperf는 [ai-dynamo/aiperf](https://github.com/ai-dynamo/aiperf)에서 개발하는 오픈소스 프로젝트이고, Apache License 2.0으로 배포됩니다. 이 저장소는 aiperf의 포크가 아닙니다. aiperf 위에서 동작하는 별도 제어판입니다. aiperf 소스는 포함하지 않고, 빌드할 때 PyPI의 공식 패키지를 설치해 씁니다. 자세한 내용은 아래 [원본 및 라이선스](#원본-및-라이선스)를 보세요.
+> **원본 프로젝트**: 벤치마크 엔진인 aiperf는 [ai-dynamo/aiperf](https://github.com/ai-dynamo/aiperf)에서 개발하는 오픈소스 프로젝트이고, Apache License 2.0으로 배포됩니다. Ares는 aiperf의 포크나 공식 배포판이 아닙니다. aiperf 위에서 동작하는 별도 제어판이며, 이름에 들어간 aiperf는 함께 쓰는 엔진을 가리킵니다. aiperf 소스는 포함하지 않고, 빌드할 때 PyPI의 공식 패키지를 설치해 씁니다. 자세한 내용은 아래 [원본 및 라이선스](#원본-및-라이선스)를 보세요.
 
 LLM 벤치마크에 익숙하지 않은 엔지니어도 설정 → 실행 → 결과 분석까지 할 수 있게 만드는 것이 목표입니다.
 
@@ -45,7 +45,7 @@ powershell -ExecutionPolicy Bypass -File build-windows.ps1
 - 토크나이저 캐시
 - 제어판
 
-빌드가 끝나면 이를 압축한 `aiperf-offline-bundle-windows-v<버전>.zip`이 생성됩니다. 번들 안의 `BUNDLE_INFO.txt`에 포함된 aiperf, MLflow, Python, Node.js 버전과 빌드 커밋이, `THIRD_PARTY_LICENSES.txt`에 포함된 패키지의 라이선스 목록이 기록됩니다. 제어판 코드만 바뀌었을 때는 `sync-control-panel.ps1`로 빠르게 갱신할 수 있습니다.
+빌드가 끝나면 이를 압축한 `ares-offline-bundle-windows-v<버전>.zip`이 생성됩니다. 번들 안의 `BUNDLE_INFO.txt`에 포함된 aiperf, MLflow, Python, Node.js 버전과 빌드 커밋이, `THIRD_PARTY_LICENSES.txt`에 포함된 패키지의 라이선스 목록이 기록됩니다. 제어판 코드만 바뀌었을 때는 `sync-control-panel.ps1`로 빠르게 갱신할 수 있습니다.
 
 ## 실행 (오프라인 PC)
 
@@ -69,7 +69,7 @@ powershell -ExecutionPolicy Bypass -File build-windows.ps1
   1. `VERSION`과 `control-panel/package.json`의 버전을 올리고, `CHANGELOG.md`에 변경 내용과 포함 구성 요소 버전을 적습니다.
   2. main에 합친 뒤 `git tag -a v<버전> -m "v<버전>"`으로 태그를 만들고 push합니다.
   3. 인터넷이 되는 Windows PC에서 `build-windows.ps1`로 번들을 빌드합니다.
-  4. GitHub Releases에 같은 태그로 릴리스를 만들고, `aiperf-offline-bundle-windows-v<버전>.zip`과 그 SHA-256 체크섬 파일을 첨부합니다.
+  4. GitHub Releases에 같은 태그로 릴리스를 만들고, `ares-offline-bundle-windows-v<버전>.zip`과 그 SHA-256 체크섬 파일을 첨부합니다.
 
 ## aiperf 버전을 올릴 때
 
@@ -106,4 +106,4 @@ aiperf가 설치된 Python이 필요합니다. 경로는 제어판의 **실행 �
 
 aiperf의 명령줄 옵션, 지표 이름, 동작 방식에 대한 권리는 원본 프로젝트에 있습니다. 이 제어판의 버그나 요청은 이 저장소에 남겨 주세요. aiperf 자체의 문제는 [원본 저장소의 이슈](https://github.com/ai-dynamo/aiperf/issues)에 남겨 주세요.
 
-오프라인 번들(`aiperf-offline-bundle-windows-v<버전>.zip`)에는 aiperf, MLflow와 그 의존성 패키지의 배포본이 들어 있습니다. 번들을 다시 배포할 때는 각 패키지의 라이선스 고지를 함께 전달해야 합니다. 포함된 패키지의 라이선스 목록은 번들 안의 `THIRD_PARTY_LICENSES.txt`에 있습니다.
+오프라인 번들(`ares-offline-bundle-windows-v<버전>.zip`)에는 aiperf, MLflow와 그 의존성 패키지의 배포본이 들어 있습니다. 번들을 다시 배포할 때는 각 패키지의 라이선스 고지를 함께 전달해야 합니다. 포함된 패키지의 라이선스 목록은 번들 안의 `THIRD_PARTY_LICENSES.txt`에 있습니다.

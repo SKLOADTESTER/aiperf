@@ -4,6 +4,9 @@
 
 ## [Unreleased]
 
+### Changed
+- 제품 이름을 **Ares**로 정했습니다. 원본 aiperf와 구분하기 위해서입니다. 저장소 이름은 `ares-for-aiperf`로 바꿨고(예전 주소는 자동으로 연결됩니다), 제어판 화면, `start.ps1` 실행 화면, 번들 파일 이름(`ares-offline-bundle-windows-v<버전>.zip`)에 새 이름이 적용됩니다.
+
 ### Added
 - 저장소 라이선스를 원본 aiperf와 같은 Apache License 2.0으로 정하고 `LICENSE`, `NOTICE`를 추가했습니다.
 - 포함된 xterm.js의 MIT 라이선스 전문을 `control-panel/public/vendor/xterm/LICENSE`에 추가했습니다.
@@ -35,5 +38,5 @@
 
 - 첫 공개 버전입니다. 4단계 설정 마법사, 레코딩으로 설정 만들기, A2A 에이전트 테스트, 실시간 실행 화면, MLflow 결과 분석, 분산 부하 발생, 프리셋과 스케줄, 오프라인 번들 빌드 스크립트를 포함합니다.
 
-[1.1.0]: https://github.com/SKLOADTESTER/aiperf/compare/v1.0.0...v1.1.0
-[1.0.0]: https://github.com/SKLOADTESTER/aiperf/releases/tag/v1.0.0
+[1.1.0]: https://github.com/SKLOADTESTER/ares-for-aiperf/compare/v1.0.0...v1.1.0
+[1.0.0]: https://github.com/SKLOADTESTER/ares-for-aiperf/releases/tag/v1.0.0

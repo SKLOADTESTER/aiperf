@@ -1,4 +1,4 @@
-/* AIPerf 제어판 — app-specific styles on top of industry.css */
+/* Ares 제어판 — app-specific styles on top of industry.css */
 
 /* app.js 전체에서 class="mono"를 "고정폭 글꼴로 보여달라"는 뜻으로 수십 곳에 써왔는데
    (경로/URL/원시 JSON/GPU 수치 등), 정작 이 클래스 자체의 전역 규칙이 어디에도 없었다 -

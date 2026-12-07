@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 인터넷이 되는 Linux(x86_64) 머신에서 실행 -> aiperf-offline-bundle-linux.tar.gz 생성
+# 인터넷이 되는 Linux(x86_64) 머신에서 실행 -> ares-offline-bundle-linux.tar.gz 생성
 # 사용법: bash build-linux.sh
 set -euo pipefail
 
@@ -53,7 +53,7 @@ cp "$ROOT/scripts/start-linux.sh" "$DIST/start.sh"
 chmod +x "$DIST/start.sh"
 
 echo "[7/7] 압축"
-TARBALL="$ROOT/aiperf-offline-bundle-linux.tar.gz"
+TARBALL="$ROOT/ares-offline-bundle-linux.tar.gz"
 rm -f "$TARBALL"
 tar czf "$TARBALL" -C "$DIST" .
 echo "완료: $TARBALL"
