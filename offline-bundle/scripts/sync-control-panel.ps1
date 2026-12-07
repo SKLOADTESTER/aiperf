@@ -27,11 +27,21 @@ robocopy $controlPanelSrc $controlPanelDist /MIR /XF "runtime-settings.json" /NF
 if ($LASTEXITCODE -ge 8) { throw "control-panel 동기화 실패 (robocopy 종료 코드 $LASTEXITCODE)" }
 Copy-Item -Force (Join-Path $Root "scripts\start-windows.ps1") (Join-Path $Dist "start.ps1")
 Copy-Item -Force (Join-Path $Root "scripts\stop-windows.ps1") (Join-Path $Dist "stop.ps1")
+# 버전 기준은 저장소 루트 VERSION 파일 - 코드만 갱신해도 번들 안 VERSION과 zip 이름을 맞춘다.
+# (BUNDLE_INFO.txt의 aiperf/mlflow 버전은 runtime을 다시 만들 때만 바뀌므로 build-windows.ps1이 쓴다.)
+$VersionFile = Join-Path (Split-Path -Parent $Root) "VERSION"
+$AppVersion = ([System.IO.File]::ReadAllText($VersionFile)).Trim()
+Copy-Item -Force $VersionFile (Join-Path $Dist "VERSION")
+$bundleInfo = Join-Path $Dist "BUNDLE_INFO.txt"
+if (Test-Path $bundleInfo) {
+  $infoLines = [System.IO.File]::ReadAllLines($bundleInfo) | ForEach-Object { if ($_ -like "bundle_version=*") { "bundle_version=$AppVersion" } else { $_ } }
+  [System.IO.File]::WriteAllLines($bundleInfo, $infoLines)
+}
 
 Write-Host "[2/2] 재압축"
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
-$zipPath = Join-Path $Root "aiperf-offline-bundle-windows.zip"
+$zipPath = Join-Path $Root "aiperf-offline-bundle-windows-v$AppVersion.zip"
 Remove-Item $zipPath -ErrorAction SilentlyContinue
 [System.IO.Compression.ZipFile]::CreateFromDirectory($Dist, $zipPath, [System.IO.Compression.CompressionLevel]::Optimal, $false)
 $fileCount = (Get-ChildItem -Recurse -File $Dist).Count

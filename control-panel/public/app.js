@@ -9871,7 +9871,26 @@
     state.config["streaming"] = "true";
   }
 
+  // 사이드바에 제어판 버전을 표시하고, 번들이면 포함된 aiperf/mlflow 버전을 툴팁으로 보여준다 -
+  // 문의를 받을 때 "어느 버전 번들인가"를 화면에서 바로 확인할 수 있게.
+  async function loadAppVersion() {
+    const el = document.getElementById("app-version");
+    if (!el) return;
+    try {
+      const v = await (await fetch("/api/version")).json();
+      el.textContent = v.version === "dev" ? "dev" : "v" + v.version;
+      const b = v.bundle || {};
+      el.title = [
+        "제어판 " + (v.version === "dev" ? "개발 버전" : "v" + v.version),
+        b.aiperf ? "aiperf " + b.aiperf : null,
+        b.mlflow ? "MLflow " + b.mlflow : null,
+        b.built_at ? "빌드 " + b.built_at : null,
+      ].filter(Boolean).join("\n");
+    } catch { /* 버전 표시는 부가 정보라 실패해도 조용히 넘어간다 */ }
+  }
+
   async function init() {
+    loadAppVersion();
     const [schemaRes, i18nRes] = await Promise.all([fetch("/api/schema"), fetch("/api/i18n")]);
     state.schema = await schemaRes.json();
     state.i18n = await i18nRes.json();

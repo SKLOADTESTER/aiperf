@@ -6,7 +6,7 @@
 
 LLM 벤치마크에 익숙하지 않은 엔지니어도 설정 → 실행 → 결과 분석까지 할 수 있게 만드는 것이 목표입니다.
 
-**지원 버전**: aiperf **0.14.0** (MLflow 3.18.0, Python 3.11). 옵션 화면은 aiperf 0.14.0의 `aiperf profile --help`로 만든 스키마(옵션 281개)를 씁니다.
+**현재 버전**: v1.1.0 ([변경 기록](CHANGELOG.md)) · **지원 aiperf**: **0.14.0** (MLflow 3.18.0, Python 3.11). 옵션 화면은 aiperf 0.14.0의 `aiperf profile --help`로 만든 스키마(옵션 281개)를 씁니다.
 
 ## 주요 기능
 
@@ -45,7 +45,7 @@ powershell -ExecutionPolicy Bypass -File build-windows.ps1
 - 토크나이저 캐시
 - 제어판
 
-빌드가 끝나면 이를 압축한 `aiperf-offline-bundle-windows.zip`이 생성됩니다. 제어판 코드만 바뀌었을 때는 `sync-control-panel.ps1`로 빠르게 갱신할 수 있습니다.
+빌드가 끝나면 이를 압축한 `aiperf-offline-bundle-windows-v<버전>.zip`이 생성됩니다. 번들 안의 `BUNDLE_INFO.txt`에 포함된 aiperf, MLflow, Python, Node.js 버전과 빌드 커밋이, `THIRD_PARTY_LICENSES.txt`에 포함된 패키지의 라이선스 목록이 기록됩니다. 제어판 코드만 바뀌었을 때는 `sync-control-panel.ps1`로 빠르게 갱신할 수 있습니다.
 
 ## 실행 (오프라인 PC)
 
@@ -57,6 +57,19 @@ powershell -ExecutionPolicy Bypass -File build-windows.ps1
 3. 브라우저에서 제어판 http://localhost:4500 에 접속합니다. MLflow는 http://localhost:5000 입니다.
 
 보안 오류로 실행되지 않으면 번들 폴더에서 `Get-ChildItem -Recurse | Unblock-File`을 실행한 뒤 다시 시도하세요.
+
+## 버전 관리
+
+- **버전 체계**: [유의적 버전(SemVer)](https://semver.org/lang/ko/) `MAJOR.MINOR.PATCH`를 씁니다. 제어판과 오프라인 번들의 버전이고, 함께 들어가는 aiperf 버전과는 별개입니다.
+  - PATCH: 제어판 버그 수정
+  - MINOR: 기능 추가, 하위 호환되는 aiperf 버전 올림 (예: 1.1.0 = aiperf 0.14 대응)
+  - MAJOR: 기존 프리셋, 스케줄, 설정 파일이 그대로 동작하지 않는 변경
+- **버전의 기준**: 저장소 루트의 `VERSION` 파일 하나입니다. 빌드 스크립트, 번들 이름, 제어판 화면의 버전 표시가 모두 이 파일을 읽습니다. `control-panel/package.json`의 version도 같은 값으로 맞춥니다.
+- **릴리스 절차**
+  1. `VERSION`과 `control-panel/package.json`의 버전을 올리고, `CHANGELOG.md`에 변경 내용과 포함 구성 요소 버전을 적습니다.
+  2. main에 합친 뒤 `git tag -a v<버전> -m "v<버전>"`으로 태그를 만들고 push합니다.
+  3. 인터넷이 되는 Windows PC에서 `build-windows.ps1`로 번들을 빌드합니다.
+  4. GitHub Releases에 같은 태그로 릴리스를 만들고, `aiperf-offline-bundle-windows-v<버전>.zip`과 그 SHA-256 체크섬 파일을 첨부합니다.
 
 ## aiperf 버전을 올릴 때
 

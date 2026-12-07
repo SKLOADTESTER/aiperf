@@ -102,6 +102,11 @@ function Assert-ProcessAlive {
   }
 }
 
+$versionPath = Join-Path $Root "VERSION"
+if (Test-Path $versionPath) {
+  $bundleVersion = (Get-Content $versionPath -Raw -Encoding UTF8).Trim()
+  Write-Host "AIPerf 오프라인 번들 v$bundleVersion (구성 요소 버전: BUNDLE_INFO.txt)"
+}
 Write-Host "MLflow 서버 시작 중... (http://localhost:5000)"
 # PowerShell 5.1의 Start-Process -ArgumentList는 배열 원소를 공백으로만 이어붙이고
 # 따옴표를 씌워주지 않는다. 번들 경로에 공백(예: "05. 개발")이 있으면 인자가 잘려서

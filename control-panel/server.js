@@ -1881,6 +1881,21 @@ function listDir(dirPath) {
   return { current: dirPath, parent: parent === dirPath ? null : parent, entries };
 }
 
+// 제어판/번들 버전. 버전의 유일한 기준은 VERSION 파일 하나다 - 저장소에서는 루트(control-panel/../VERSION),
+// 오프라인 번들에서는 번들 루트(dist/control-panel/../VERSION, build-windows.ps1이 복사)라 같은 상대 경로로
+// 둘 다 찾힌다. 번들이면 BUNDLE_INFO.txt(빌드 때 기록한 aiperf/mlflow/Python/Node 버전)도 같이 돌려준다.
+function readAppVersion() {
+  const read = (name) => {
+    try { return fs.readFileSync(path.join(ROOT, "..", name), "utf8").replace(/^﻿/, "").trim(); } catch { return null; }
+  };
+  const info = {};
+  for (const line of (read("BUNDLE_INFO.txt") || "").split(/\r?\n/)) {
+    const m = /^([\w.-]+)\s*=\s*(.*)$/.exec(line.trim());
+    if (m) info[m[1]] = m[2];
+  }
+  return { version: read("VERSION") || "dev", bundle: Object.keys(info).length ? info : null };
+}
+
 // 실행에 쓰일 Python에 설치된 aiperf 버전. 일부 우회 처리(config-ramp.js 등)는 특정 버전
 // 이전의 aiperf 버그를 피하려는 것이라, 버그가 고쳐진 버전에서는 건너뛰어야 한다.
 // `python -m aiperf --version`은 aiperf 전체를 import해서 수 초가 걸리므로, 설치 메타데이터만
@@ -2956,6 +2971,10 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "GET" && p === "/api/bundled-python") {
       const result = await checkBundledPython();
       return sendJson(res, 200, result);
+    }
+
+    if (req.method === "GET" && p === "/api/version") {
+      return sendJson(res, 200, readAppVersion());
     }
 
     if (req.method === "GET" && p === "/api/pty-available") {
