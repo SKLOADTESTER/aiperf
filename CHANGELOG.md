@@ -2,6 +2,12 @@
 
 이 프로젝트는 [유의적 버전(SemVer)](https://semver.org/lang/ko/)을 따릅니다. 버전은 제어판과 오프라인 번들의 버전이며, 함께 들어가는 aiperf의 버전과는 별개입니다. 각 릴리스에 포함된 aiperf 버전은 아래에 적습니다.
 
+## [Unreleased]
+
+### Added
+- 저장소 라이선스를 원본 aiperf와 같은 Apache License 2.0으로 정하고 `LICENSE`, `NOTICE`를 추가했습니다.
+- 포함된 xterm.js의 MIT 라이선스 전문을 `control-panel/public/vendor/xterm/LICENSE`에 추가했습니다.
+
 ## [1.1.0] - 2026-12-07
 
 포함 구성 요소: aiperf 0.14.0, MLflow 3.18.0, Python 3.11.9, Node.js 20.18.1

@@ -11,7 +11,7 @@ LLM 벤치마크에 익숙하지 않은 엔지니어도 설정 → 실행 → �
 ## 주요 기능
 
 - **테스트 종류 선택**: 홈 화면에서 성능테스트, 부하테스트(스윕), 비교테스트(서버 A/B), 직전수행 재테스트 중 하나를 고릅니다.
-- **4단계 설정 마법사**: 서버 주소, 부하, 보낼 데이터, 확인 순서로 진행합니다. 실행 전 점검과 1회 사전 테스트를 하고, 기존 명령어나 YAML을 붙여넣을 수 있습니다. aiperf 옵션 251개를 모두 설정할 수 있습니다.
+- **4단계 설정 마법사**: 서버 주소, 부하, 보낼 데이터, 확인 순서로 진행합니다. 실행 전 점검과 1회 사전 테스트를 하고, 기존 명령어나 YAML을 붙여넣을 수 있습니다. aiperf 옵션 281개를 모두 설정할 수 있습니다.
 - **레코딩으로 설정 만들기**: 크롬/엣지를 CDP로 연결해 로그인·채팅 과정을 녹화하거나 cURL과 SSE 응답을 붙여넣으면, 템플릿 엔드포인트 설정을 자동으로 만듭니다.
 - **A2A 에이전트 테스트**: SendMessage→GetTask 폴링 방식의 에이전트를 프록시로 감싸서, aiperf가 일반 요청·응답처럼 다룰 수 있게 합니다.
 - **Think Time · 램프업**: 파일 데이터셋에서도 Think Time과 램프업을 적용합니다.
@@ -95,13 +95,15 @@ aiperf가 설치된 Python이 필요합니다. 경로는 제어판의 **실행 �
 
 ## 원본 및 라이선스
 
+이 저장소의 코드는 원본 aiperf와 같은 [Apache License 2.0](LICENSE)으로 배포합니다. 저작권과 포함된 서드파티 코드에 대한 고지는 [NOTICE](NOTICE)에 있습니다.
+
 | 구성 요소 | 출처 | 라이선스 | 이 저장소에서의 형태 |
 |---|---|---|---|
 | aiperf | https://github.com/ai-dynamo/aiperf | Apache-2.0 | 포함하지 않음. 빌드 시 PyPI에서 0.14.0 설치 (`control-panel/data/requirements-lock.txt`) |
 | MLflow | https://github.com/mlflow/mlflow | Apache-2.0 | 포함하지 않음. 빌드 시 PyPI에서 설치 |
-| xterm.js | https://github.com/xtermjs/xterm.js | MIT | `control-panel/public/vendor/xterm/`에 포함 |
+| xterm.js | https://github.com/xtermjs/xterm.js | MIT | `control-panel/public/vendor/xterm/`에 포함 (라이선스 전문: 같은 폴더의 `LICENSE`) |
 | node-pty prebuilt | https://github.com/homebridge/node-pty-prebuilt-multiarch | MIT | 포함하지 않음. `npm install`로 설치 |
 
 aiperf의 명령줄 옵션, 지표 이름, 동작 방식에 대한 권리는 원본 프로젝트에 있습니다. 이 제어판의 버그나 요청은 이 저장소에 남겨 주세요. aiperf 자체의 문제는 [원본 저장소의 이슈](https://github.com/ai-dynamo/aiperf/issues)에 남겨 주세요.
 
-오프라인 번들(`aiperf-offline-bundle-windows.zip`)에는 aiperf, MLflow와 그 의존성 패키지의 배포본이 들어 있습니다. 번들을 다시 배포할 때는 각 패키지의 라이선스 고지를 함께 전달해야 합니다.
+오프라인 번들(`aiperf-offline-bundle-windows-v<버전>.zip`)에는 aiperf, MLflow와 그 의존성 패키지의 배포본이 들어 있습니다. 번들을 다시 배포할 때는 각 패키지의 라이선스 고지를 함께 전달해야 합니다. 포함된 패키지의 라이선스 목록은 번들 안의 `THIRD_PARTY_LICENSES.txt`에 있습니다.

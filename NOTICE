@@ -1,0 +1,13 @@
+AIPerf Control Panel
+Copyright 2025-2026 SKLOADTESTER
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This product is a separate control panel that runs on top of aiperf
+(https://github.com/ai-dynamo/aiperf), which is developed by NVIDIA
+CORPORATION & AFFILIATES and licensed under the Apache License, Version 2.0.
+aiperf source code is not included in this repository; it is installed
+from PyPI at build time.
+
+This repository includes xterm.js (https://github.com/xtermjs/xterm.js),
+licensed under the MIT License, in control-panel/public/vendor/xterm/.

@@ -2,6 +2,7 @@
 node_modules/
 offline-bundle/dist/
 offline-bundle/*.zip
+offline-bundle/*.zip.sha256
 offline-bundle/build.log
 
 # 실행 결과 · 로그 · 캐시
