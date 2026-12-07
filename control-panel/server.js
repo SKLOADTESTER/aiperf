@@ -4,7 +4,7 @@ const readline = require("readline");
 const os = require("os");
 const path = require("path");
 const crypto = require("crypto");
-const { spawn, execFile } = require("child_process");
+const { spawn, spawnSync, execFile } = require("child_process");
 const { buildArgs, buildCommandPreview, configFromArgs } = require("./command-builder");
 const { analyzeRecording, tokenizeCurl } = require("./recording-analyzer");
 const { RecordingSession, findBrowserExecutable, makeTempUserDataDir } = require("./cdp-recorder");
@@ -449,6 +449,16 @@ const KNOWN_ERROR_PATTERNS = [
     title: "입력 파일 인코딩 문제",
     explain: "--input-file로 지정한 파일이 UTF-8이 아니거나 한글이 깨진 상태로 읽혔습니다. 메모장 등에서 \"다른 이름으로 저장 → UTF-8\"로 다시 저장해보세요.",
     options: ["input-file"],
+  },
+  {
+    // aiperf 0.13+는 --config YAML의 dataset(records:)과 CLI --input-file(path)을 동시에 받으면 거부한다
+    // (0.12는 조용히 받아들였다). 위저드는 --config가 있으면 --input-file을 빼고 보내지만, 마지막 단계에서
+    // 명령어를 직접 고쳐 둘을 같이 넣으면 이 오류가 난다(rt014 재현).
+    test: /FileDataset requires exactly one source/,
+    level: "error",
+    title: "데이터 출처가 두 군데 지정됨 (설정 파일 + --input-file)",
+    explain: "설정 파일(--config) 안에 이미 보낼 데이터(records)가 들어 있는데 --input-file로 파일을 또 지정했습니다. aiperf 0.13부터는 둘 중 하나만 허용합니다. 실제 질문 파일을 쓰려면 레코딩 화면에서 ‘내 파일 사용’을 골라 설정 파일을 다시 저장하세요. 그러면 파일 경로가 설정 파일 안에 들어갑니다. 아니면 명령어에서 --input-file을 빼세요.",
+    options: ["input-file", "config"],
   },
   {
     test: /is not present in the HuggingFace cache/,
@@ -975,7 +985,12 @@ function startRun(config, runner, artifactRoot, autoTimestampFolder, useDashboar
       });
   // --config(녹화 YAML) 실행은 --concurrency-ramp-duration을 aiperf가 무시해서 전체 유저가 시작과 동시에 투입된다 -
   // 램프업을 YAML(phases.concurrency_ramp) 쪽에 넣은 복사본으로 바꿔 실제로 적용한다(config-ramp.js 상단 설명).
-  const rampResult = isDocker
+  // aiperf 0.13부터는 이 버그가 고쳐져(--config와 함께 준 CLI 플래그를 YAML의 프로파일링 단계에 덮어씀,
+  // ai-dynamo/aiperf#1280, config/flags/resolver.py의 _apply_phase_ramp_overrides) 변환이 필요 없다.
+  // 오히려 여러 단계(목록) 형식 YAML에서 "자동으로 고칠 수 없다"는 틀린 경고만 남기므로 건너뛴다.
+  // 버전을 못 읽으면(다른 Python 환경 등) 예전처럼 변환한다 - 같은 초 값이라 0.13+에서도 결과는 같다.
+  const rampHandledByAiperf = aiperfAtLeast(detectAiperfVersion(isDocker ? null : cmd), 0, 13);
+  const rampResult = isDocker || rampHandledByAiperf
     ? { args: thinkTimeResult.args, info: null }
     : configRamp.applyRampToConfigYaml(thinkTimeResult.args, {
         rootDir: ROOT,
@@ -1864,6 +1879,33 @@ function listDir(dirPath) {
     .sort((a, b) => (a.isDirectory === b.isDirectory ? a.name.localeCompare(b.name) : a.isDirectory ? -1 : 1));
   const parent = path.dirname(dirPath);
   return { current: dirPath, parent: parent === dirPath ? null : parent, entries };
+}
+
+// 실행에 쓰일 Python에 설치된 aiperf 버전. 일부 우회 처리(config-ramp.js 등)는 특정 버전
+// 이전의 aiperf 버그를 피하려는 것이라, 버그가 고쳐진 버전에서는 건너뛰어야 한다.
+// `python -m aiperf --version`은 aiperf 전체를 import해서 수 초가 걸리므로, 설치 메타데이터만
+// 읽는다(수백 ms). 실행 경로(pythonPath)별로 캐시한다 - 같은 경로의 aiperf를 업그레이드하면
+// 제어판을 재시작해야 반영된다.
+const aiperfVersionCache = new Map();
+function detectAiperfVersion(pythonPath) {
+  if (!pythonPath) return null;
+  if (aiperfVersionCache.has(pythonPath)) return aiperfVersionCache.get(pythonPath);
+  let version = null;
+  try {
+    const r = spawnSync(pythonPath, ["-c", "import importlib.metadata as m; print(m.version('aiperf'))"], {
+      shell: false,
+      timeout: 10000,
+      encoding: "utf8",
+      env: { ...process.env, PYTHONUTF8: "1", PYTHONIOENCODING: "utf-8" },
+    });
+    const m = r.status === 0 && /^(\d+)\.(\d+)/.exec(String(r.stdout || "").trim());
+    if (m) version = { major: Number(m[1]), minor: Number(m[2]), text: String(r.stdout).trim() };
+  } catch { /* 못 읽으면 null - 호출자는 "구버전일 수 있음"으로 보고 안전한 쪽을 택한다 */ }
+  aiperfVersionCache.set(pythonPath, version);
+  return version;
+}
+function aiperfAtLeast(version, major, minor) {
+  return !!version && (version.major > major || (version.major === major && version.minor >= minor));
 }
 
 // ---- env check ----

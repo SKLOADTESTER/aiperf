@@ -4245,7 +4245,7 @@
     let input;
     if (opt.type === "boolean") {
       input = document.createElement("select");
-      input.innerHTML = `<option value="">(기본값 유지: ${opt.default})</option><option value="true">true</option><option value="false">false</option>`;
+      input.innerHTML = `<option value="">(기본값 유지: ${opt.default ?? "자동"})</option><option value="true">true</option><option value="false">false</option>`;
     } else if (opt.type === "select") {
       input = document.createElement("select");
       const choicesKo = i18n.choicesKo || {};
@@ -4495,7 +4495,7 @@
     const key = keyOf(opt);
     if (opt.type === "boolean") {
       return buildAdvRadioGroup(key, [
-        { value: "", label: `기본값 유지 (${opt.default})` },
+        { value: "", label: `기본값 유지 (${opt.default ?? "자동"})` },
         { value: "true", label: "true" },
         { value: "false", label: "false" },
       ]);
@@ -8398,6 +8398,10 @@
     input_sequence_length: "Input Sequence Length (tokens)",
     output_token_count: "Output Token Count (tokens)",
     http_req_blocked: "HTTP Request Blocked (ms)",
+    // aiperf 0.14에서 요청별 기록에 추가된 지표
+    full_decode_duration: "Full Decode Duration (ms)",
+    full_response_inter_token_latency: "Full Response Inter Token Latency (ms)",
+    full_response_output_token_throughput_per_user: "Full Response Output Token Throughput Per User (tokens/sec/user)",
   };
   function histTitleCaseFallback(key, unit) {
     const words = key.split("_").map((w) => w.charAt(0).toUpperCase() + w.slice(1));
@@ -8424,6 +8428,30 @@
     const row = { avg, min: sorted[0], max: sorted[n - 1], sum, std: Math.sqrt(variance) };
     [1, 5, 10, 25, 50, 75, 90, 95, 99].forEach((p) => { row["p" + p] = histPercentile(sorted, p); });
     return row;
+  }
+  // E2E Normalized Interactivity (aiperf 0.14+): 프리필 대기까지 포함해 사용자 한 명이 실제로
+  // 초당 받는 토큰 수. aiperf(metrics/e2e_normalized_interactivity_analyzer.py)와 똑같이
+  // "요청별 (request_latency 초 / OSL)의 백분위를 구한 뒤 역수"로 계산한다 - 1/p(x) != p(1/x)라
+  // 요청별 속도의 백분위를 바로 구하면 값이 달라진다. p90 = 느린 쪽 90번째 요청의 체감 속도.
+  // 필터도 같다: latency·OSL이 양수인 요청만, TTFT·ISL 열이 있으면 그것도 양수여야 한다.
+  const HIST_LATENCY_TO_SEC = { ns: 1e-9, us: 1e-6, ms: 1e-3, s: 1, sec: 1 };
+  function histE2eNormalizedInteractivity(records, units) {
+    const toSec = HIST_LATENCY_TO_SEC[units.request_latency || "ms"];
+    if (!toSec) return null;
+    const hasTtft = records.some((r) => "time_to_first_token" in r.metrics);
+    const hasIsl = records.some((r) => "input_sequence_length" in r.metrics);
+    const positive = (v) => typeof v === "number" && Number.isFinite(v) && v > 0;
+    const ratios = [];
+    for (const r of records) {
+      const m = r.metrics;
+      if (!positive(m.request_latency) || !positive(m.output_sequence_length)) continue;
+      if (hasTtft && !positive(m.time_to_first_token)) continue;
+      if (hasIsl && !positive(m.input_sequence_length)) continue;
+      ratios.push((m.request_latency * toSec) / m.output_sequence_length);
+    }
+    if (!ratios.length) return null;
+    ratios.sort((a, b) => a - b);
+    return { p75: 1 / histPercentile(ratios, 75), p90: 1 / histPercentile(ratios, 90) };
   }
   // 선택한 시간 구간의 레코드만으로 "요약"/"메트릭 표"를 다시 만든다 - /api/results가
   // 원래 주는 것과 완전히 같은 모양({summary,metrics})이라 generateAnalysis/막대그래프/
@@ -8462,6 +8490,13 @@
       ["Total Output Sequence Length (tokens)", totalOutputSeq.toFixed(2)],
       ["Total Output Tokens (tokens)", totalOutputTokens.toFixed(2)],
     ];
+    const interactivity = histE2eNormalizedInteractivity(filtered, units);
+    if (interactivity) {
+      summaryRows.push(
+        ["E2E Normalized Interactivity P75 (tokens/sec/user)", interactivity.p75.toFixed(2)],
+        ["E2E Normalized Interactivity P90 (tokens/sec/user)", interactivity.p90.toFixed(2)],
+      );
+    }
     return {
       metrics: { header: ["Metric", ...HIST_STAT_KEYS], rows: metricRows },
       summary: { header: ["Metric", "Value"], rows: summaryRows },
