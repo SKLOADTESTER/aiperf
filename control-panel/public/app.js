@@ -1,4 +1,8 @@
 (() => {
+  // 배열 최소/최대 - Math.min(...arr)/Math.max(...arr)는 인자 개수 한도 때문에 요청 기록이 십수만 건이면
+  // RangeError(Maximum call stack size exceeded)로 화면이 통째로 멈춘다. 반복문으로 구한다(빈 배열은 Math와 같게 ±Infinity).
+  function arrMin(arr) { let m = Infinity; for (let i = 0; i < arr.length; i++) if (arr[i] < m) m = arr[i]; return m; }
+  function arrMax(arr) { let m = -Infinity; for (let i = 0; i < arr.length; i++) if (arr[i] > m) m = arr[i]; return m; }
   // cdp-recorder.js의 NOISY_TYPES와 동일 - 실시간 녹화 목록에서 이미지/폰트/스크립트 등
   // 분석 대상이 될 일이 없는 정적 리소스는 숨겨서 실제 API 호출을 찾기 쉽게 한다.
   const LIVE_REC_NOISY_TYPES = new Set(["Image", "Stylesheet", "Font", "Script", "Media", "Manifest", "Ping", "CSPViolationReport", "Preflight"]);
@@ -2642,11 +2646,17 @@
                 }
                 const warnHtml = data.warnings && data.warnings.length
                   ? `<p class="hint" style="color:var(--color-warn);margin-top:4px">일부 노드 회수 경고: ${escapeHtml(data.warnings.join("; "))}</p>` : "";
+                // 실패·누락 노드가 있으면 "일부 노드만으로 계산한 결과"임을 분명히 표시한다.
+                const missingNodes = (data.nodes || []).filter((n) => !n.included);
+                const partialHtml = data.partial
+                  ? `<div class="analysis-item level-warn"><span class="analysis-icon">!</span>부분 결과입니다 - ${data.includedNodeCount}/${data.nodeCount}개 노드만 포함됐습니다. 빠진 노드: ${missingNodes.map((n) => escapeHtml(`${n.label} (${n.status || "?"}${n.error ? ": " + n.error : ""})`)).join(", ")}</div>`
+                  : "";
                 if (distFinalizeResult) {
                   distFinalizeResult.innerHTML = `
                     <div class="analysis-box" style="margin-top:8px">
-                      <h4>취합 완료</h4>
-                      <div class="analysis-item level-ok"><span class="analysis-icon">✓</span>${data.nodeCount}개 노드, 총 ${data.recordCount}건 요청을 하나로 합쳐 백분위수를 다시 계산했습니다. "테스트 수행 결과"에서 확인하세요.</div>
+                      <h4>${data.partial ? "취합 완료 (부분 결과)" : "취합 완료"}</h4>
+                      <div class="analysis-item ${data.partial ? "level-warn" : "level-ok"}"><span class="analysis-icon">${data.partial ? "!" : "✓"}</span>${data.includedNodeCount ?? data.nodeCount}개 노드, 총 ${data.recordCount}건 요청을 하나로 합쳐 백분위수를 다시 계산했습니다. "테스트 수행 결과"에서 확인하세요.</div>
+                      ${partialHtml}
                       ${warnHtml}
                       <button type="button" class="btn btn-secondary" style="margin-top:8px;align-self:flex-start" id="w3-dist-view-results">테스트 수행 결과에서 보기</button>
                     </div>`;
@@ -5518,6 +5528,9 @@
       if (data.valid) {
         clearFieldErrorHighlights();
         setValidateStatus("ok", "✓ 문법 검증 통과");
+      } else if (data.timedOut) {
+        clearFieldErrorHighlights();
+        setValidateStatus("error", "✗ 검증 시간 초과 (통과 아님)", buildPlainDetail(data.message));
       } else if (data.fieldErrors && data.fieldErrors.length) {
         applyFieldErrors(data.fieldErrors);
         const names = data.fieldErrors.map((e) => e.flag || e.field).join(", ");
@@ -5981,12 +5994,12 @@
     if (results.length >= 2) {
       const w = 320, h = 90, pad = 4;
       const xs = results.map((p) => p.concurrency);
-      const xMin = Math.min(...xs), xMax = Math.max(...xs);
+      const xMin = arrMin(xs), xMax = arrMax(xs);
       const sx = (v) => pad + (xMax > xMin ? ((v - xMin) / (xMax - xMin)) * (w - 2 * pad) : (w - 2 * pad) / 2);
       const line = (getY, color) => {
         const pts = results.filter((p) => getY(p) != null);
         if (!pts.length) return "";
-        const yMax = Math.max(...pts.map(getY)) || 1;
+        const yMax = arrMax(pts.map(getY)) || 1;
         const sy = (v) => h - pad - (v / yMax) * (h - 2 * pad);
         const path = pts.map((p, i) => `${i === 0 ? "M" : "L"}${sx(p.concurrency).toFixed(1)},${sy(getY(p)).toFixed(1)}`).join(" ");
         const dots = pts.map((p) => `<circle cx="${sx(p.concurrency).toFixed(1)}" cy="${sy(getY(p)).toFixed(1)}" r="2.5" fill="${color}"><title>동시성 ${p.concurrency}명 → ${Math.round(getY(p))}</title></circle>`).join("");
@@ -6241,8 +6254,8 @@
       const w = 320, h = 90, pad = 4;
       const xs = points.map((p) => p.concurrency);
       const ys = points.map((p) => p.p99);
-      const xMin = Math.min(...xs), xMax = Math.max(...xs);
-      const yMin = 0, yMax = Math.max(...ys) || 1;
+      const xMin = arrMin(xs), xMax = arrMax(xs);
+      const yMin = 0, yMax = arrMax(ys) || 1;
       const sx = (x) => pad + (xMax > xMin ? ((x - xMin) / (xMax - xMin)) * (w - 2 * pad) : (w - 2 * pad) / 2);
       const sy = (y) => h - pad - ((y - yMin) / (yMax - yMin || 1)) * (h - 2 * pad);
       const path = points.map((p, i) => `${i === 0 ? "M" : "L"}${sx(p.concurrency).toFixed(1)},${sy(p.p99).toFixed(1)}`).join(" ");
@@ -6297,7 +6310,7 @@
 
     const answerTxt = data.feasibleMax
       ? `<span style="color:var(--color-accent-700);font-weight:700">최대 동시 사용자 ${data.feasibleMax.value}명</span>까지 ${escapeHtml(metricLabel)} ${statLabel} 기준 SLA(${sla ? sla.threshold : "?"}ms)를 만족했습니다`
-      : `이 범위(${points.length ? Math.min(...points.map((p) => p.concurrency)) : "?"}명~${points.length ? Math.max(...points.map((p) => p.concurrency)) : "?"}명) 안에서는 SLA를 만족하는 동시성을 찾지 못했습니다`;
+      : `이 범위(${points.length ? arrMin(points.map((p) => p.concurrency)) : "?"}명~${points.length ? arrMax(points.map((p) => p.concurrency)) : "?"}명) 안에서는 SLA를 만족하는 동시성을 찾지 못했습니다`;
     const infeasibleTxt = data.infeasibleMin
       ? `<br><span style="color:var(--color-bad)">동시 사용자 ${data.infeasibleMin.value}명</span>부터는 SLA를 넘기기 시작합니다`
       : "";
@@ -6309,8 +6322,8 @@
       const yOf = (p) => hasSlaValues ? p.slaMetricValue : p.throughput;
       const xs = points.map((p) => p.concurrency);
       const ys = points.map(yOf).filter((v) => v != null);
-      const xMin = Math.min(...xs), xMax = Math.max(...xs);
-      const yMin = 0, yMax = Math.max(...ys, sla && hasSlaValues ? sla.threshold : 0) || 1;
+      const xMin = arrMin(xs), xMax = arrMax(xs);
+      const yMin = 0, yMax = Math.max(arrMax(ys), sla && hasSlaValues ? sla.threshold : 0) || 1;
       const sx = (x) => pad + (xMax > xMin ? ((x - xMin) / (xMax - xMin)) * (w - 2 * pad) : (w - 2 * pad) / 2);
       const sy = (y) => h - pad - ((y - yMin) / (yMax - yMin || 1)) * (h - 2 * pad);
       const thresholdLine = hasSlaValues && sla
@@ -7031,10 +7044,34 @@
     const cutoff = Date.now() - metricsWindowSec * 1000;
     return points.filter((p) => p.t >= cutoff);
   }
+  // 시간순 점 배열을 buckets개 구간으로 나눠 구간마다 최소·최대 점만 남긴다(시간순 유지).
+  function downsampleMinMax(points, buckets) {
+    if (points.length <= buckets * 2) return points;
+    const t0 = points[0].t, t1 = points[points.length - 1].t;
+    const span = Math.max(1, t1 - t0);
+    const out = [];
+    let curBucket = -1, lo = null, hi = null;
+    const flush = () => {
+      if (!lo) return;
+      if (lo === hi) out.push(lo);
+      else if (lo.t <= hi.t) out.push(lo, hi);
+      else out.push(hi, lo);
+    };
+    for (const p of points) {
+      const b = Math.min(buckets - 1, Math.floor(((p.t - t0) / span) * buckets));
+      if (b !== curBucket) { flush(); curBucket = b; lo = p; hi = p; continue; }
+      if (p.v < lo.v) lo = p;
+      if (p.v > hi.v) hi = p;
+    }
+    flush();
+    return out;
+  }
   function metricsStats(values) {
     if (!values.length) return null;
-    const sorted = [...values].sort((a, b) => a - b);
-    const avg = values.reduce((s, v) => s + v, 0) / values.length;
+    const sorted = Float64Array.from(values).sort(); // 숫자 비교 함수 정렬보다 훨씬 빠르다(요청 15만 건 대비)
+    let total = 0;
+    for (let i = 0; i < values.length; i++) total += values[i];
+    const avg = total / values.length;
     const p95 = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))];
     return { avg, min: sorted[0], max: sorted[sorted.length - 1], p95 };
   }
@@ -7244,10 +7281,13 @@
     const lineW = 2;
     const plotW = W - padL - padR, plotH = H - padT - padB;
     if (!points.length) return '<p class="hint" style="margin:0;font-size:11px">데이터 대기 중...</p>';
+    // 점이 화면 가로 픽셀보다 훨씬 많으면(요청 기록 수만~수십만 건) 픽셀 구간마다 최소/최대 점만 남긴다 -
+    // 모양(튀는 값 포함)은 그대로이고 SVG 경로 길이와 그리기 시간만 줄어든다.
+    if (!isStepMetric) points = downsampleMinMax(points, Math.max(200, Math.round(plotW)));
     const t0 = points[0].t, t1 = points[points.length - 1].t || t0 + 1;
     const span = Math.max(1, t1 - t0);
     const x = (t) => padL + ((t - t0) / span) * plotW;
-    const vMaxRaw = Math.max(...points.map((p) => p.v), 0.001);
+    const vMaxRaw = Math.max(arrMax(points.map((p) => p.v)), 0.001);
     const vMax = (isStepMetric && targetMax) ? Math.max(targetMax, vMaxRaw) * 1.1 : vMaxRaw * 1.1;
     const y = (v) => padT + plotH - (v / vMax) * plotH;
     const lineD = isStepMetric
@@ -7257,8 +7297,8 @@
     const showOverlay = document.getElementById("metrics-overlay-concurrency")?.checked;
     if (showOverlay && concurrencyPoints && concurrencyPoints.length) {
       const cMax = targetMax
-        ? Math.max(targetMax, ...concurrencyPoints.map((p) => p.v)) * 1.1
-        : Math.max(...concurrencyPoints.map((p) => p.v), 1) * 1.1;
+        ? Math.max(targetMax, arrMax(concurrencyPoints.map((p) => p.v))) * 1.1
+        : Math.max(arrMax(concurrencyPoints.map((p) => p.v)), 1) * 1.1;
       const cy = (v) => padT + plotH - (v / cMax) * plotH;
       const cLine = stepLinePoints(concurrencyPoints, x, cy, t1);
       overlay = `<polyline points="${cLine}" fill="none" stroke="var(--color-accent-800)" stroke-width="1.5" opacity="0.55" stroke-dasharray="3,2" />`;
@@ -7617,7 +7657,9 @@
       banner.style.cssText = "margin:0 0 10px;padding:11px 14px;border:1px solid var(--color-bad);border-left:3px solid var(--color-bad);background:color-mix(in srgb,var(--color-bad) 8%,transparent);font-size:12.5px;line-height:1.6;display:flex;gap:10px;align-items:flex-start";
       logEl.parentNode.insertBefore(banner, logEl);
     }
-    banner.innerHTML = `<span style="color:var(--color-bad);flex:none;font-weight:700">✕</span><div><strong style="display:block;margin-bottom:3px">실행 오류</strong><span style="color:color-mix(in srgb,var(--color-text) 70%,transparent)">${msg.replace(/\n/g,"<br>")}</span></div>`;
+    // 로그 원문은 HTML로 해석하지 않는다(대상 서버가 돌려준 오류 본문에 태그가 섞여 있으면 그대로 실행될 수 있다).
+    banner.innerHTML = `<span style="color:var(--color-bad);flex:none;font-weight:700">✕</span><div><strong style="display:block;margin-bottom:3px">실행 오류</strong><span data-role="msg" style="color:color-mix(in srgb,var(--color-text) 70%,transparent);white-space:pre-wrap"></span></div>`;
+    banner.querySelector('[data-role="msg"]').textContent = String(msg);
     banner.style.display = "flex";
   }
   function clearRunErrorBanner() {
@@ -7888,7 +7930,7 @@
         run3El("run3-status-list").innerHTML = `
           <div style="display:flex;align-items:center;gap:6px;font-size:12.5px;padding:3px 0">
             <span style="color:${ok ? "var(--color-ok)" : "var(--color-bad)"}">${ok ? "✓" : "✕"}</span>
-            <span>실행 ${ok ? "완료" : payload.status === "failed" ? "실패" : "오류로 종료"}</span>
+            <span>실행 ${ok ? "완료" : payload.status === "stopped" ? "중단됨 (지금까지의 결과 저장)" : payload.status === "failed" ? "실패" : "오류로 종료"}</span>
           </div>`;
       }
       // 홈 화면 "오늘 배포로 느려졌나?"로 시작한 재실행이면, 끝나자마자 직전 실행과
@@ -8291,7 +8333,7 @@
       if (chartMetrics.length) {
         const chart = document.createElement("div");
         chart.className = "bar-chart";
-        const maxP99 = Math.max(...chartMetrics.map((x) => x.m.p99), 1);
+        const maxP99 = Math.max(arrMax(chartMetrics.map((x) => x.m.p99)), 1);
         for (const { label, m } of chartMetrics) {
           const p50Pct = (m.p50 / maxP99 * 100).toFixed(1);
           const p90Pct = (m.p90 / maxP99 * 100).toFixed(1);
@@ -8420,11 +8462,14 @@
   }
   function histStatsFor(values) {
     if (!values || values.length === 0) return null;
-    const sorted = values.slice().sort((a, b) => a - b);
+    const sorted = Float64Array.from(values).sort(); // 숫자 비교 함수 정렬보다 훨씬 빠르다
     const n = sorted.length;
-    const sum = sorted.reduce((s, v) => s + v, 0);
+    let sum = 0;
+    for (let i = 0; i < n; i++) sum += sorted[i];
     const avg = sum / n;
-    const variance = sorted.reduce((s, v) => s + (v - avg) * (v - avg), 0) / n;
+    let sq = 0;
+    for (let i = 0; i < n; i++) sq += (sorted[i] - avg) * (sorted[i] - avg);
+    const variance = sq / n;
     const row = { avg, min: sorted[0], max: sorted[n - 1], sum, std: Math.sqrt(variance) };
     [1, 5, 10, 25, 50, 75, 90, 95, 99].forEach((p) => { row["p" + p] = histPercentile(sorted, p); });
     return row;
@@ -8456,38 +8501,59 @@
   // 선택한 시간 구간의 레코드만으로 "요약"/"메트릭 표"를 다시 만든다 - /api/results가
   // 원래 주는 것과 완전히 같은 모양({summary,metrics})이라 generateAnalysis/막대그래프/
   // 표 렌더링을 손 안 대고 그대로 재사용할 수 있다.
-  function buildResultDataForWindow(records, units, startMs, endMs) {
-    const filtered = records.filter((r) => r.startMs >= startMs && r.startMs <= endMs);
+  // 선택한 시간 구간의 레코드만으로 "요약"/"메트릭 표"를 다시 만든다 - /api/results가 주는 것과 같은
+  // 모양({summary,metrics})이라 종합분석/막대그래프/표 렌더링을 그대로 재사용한다.
+  // 지표 정의는 aiperf 0.14.0과 같다(result-merger.js 상단 설명과 동일):
+  //   Output Token Throughput = Σ output_sequence_length / 관측 시간, Total = (Σ ISL + Σ OSL) / 관측 시간
+  //   관측 시간 = 구간을 지정했으면 구간 길이(aiperf observation_duration의 window_end - window_start),
+  //              단 실제 기록 범위 밖은 잘라낸다. 전체 범위면 첫 요청 시작 ~ 마지막 응답.
+  // 요청 기록이 십수만 건이어도 화면이 멈추지 않게 지표 하나 처리할 때마다 브라우저에 양보한다(async).
+  function histYield() { return new Promise((r) => setTimeout(r, 0)); }
+  async function buildResultDataForWindowAsync(records, units, startMs, endMs, isCancelled) {
+    const filtered = [];
+    let minStart = Infinity, maxEnd = -Infinity;
+    for (const r of records) {
+      if (r.startMs < startMs || r.startMs > endMs) continue;
+      filtered.push(r);
+      if (r.startMs < minStart) minStart = r.startMs;
+      if (r.endMs > maxEnd) maxEnd = r.endMs;
+    }
     const pools = {};
     for (const r of filtered) {
-      for (const key of Object.keys(r.metrics)) {
-        (pools[key] = pools[key] || []).push(r.metrics[key]);
-      }
+      for (const key in r.metrics) (pools[key] || (pools[key] = [])).push(r.metrics[key]);
     }
     const metricRows = [];
     for (const key of Object.keys(pools)) {
+      if (isCancelled && isCancelled()) return null;
       const stats = histStatsFor(pools[key]);
-      if (!stats) continue;
-      const displayName = HIST_METRIC_DISPLAY_NAMES[key] || histTitleCaseFallback(key, units[key]);
-      metricRows.push([displayName, ...HIST_STAT_KEYS.map((k) => stats[k].toFixed(4))]);
+      if (stats) {
+        const displayName = HIST_METRIC_DISPLAY_NAMES[key] || histTitleCaseFallback(key, units[key]);
+        metricRows.push([displayName, ...HIST_STAT_KEYS.map((k) => stats[k].toFixed(4))]);
+      }
+      await histYield();
     }
-    const starts = filtered.map((r) => r.startMs), ends = filtered.map((r) => r.endMs);
-    const durationSec = filtered.length ? (Math.max(...ends) - Math.min(...starts)) / 1000 : 0;
+    let durationSec = 0;
+    if (filtered.length && maxEnd > minStart) {
+      const fullRange = state.resultRaw && startMs <= state.resultRaw.rangeStartMs && endMs >= state.resultRaw.rangeEndMs;
+      const lo = fullRange ? minStart : Math.max(startMs, minStart);
+      const hi = fullRange ? maxEnd : Math.min(endMs, maxEnd);
+      durationSec = (hi > lo ? hi - lo : maxEnd - minStart) / 1000;
+    }
     const requestCount = filtered.length;
-    const sumOf = (key) => (pools[key] || []).reduce((s, v) => s + v, 0);
+    const sumOf = (key) => { let t = 0; for (const v of pools[key] || []) t += v; return t; };
     const totalOutputTokens = sumOf("output_token_count");
     const totalInputTokens = sumOf("input_sequence_length");
-    const totalOutputSeq = pools.output_sequence_length ? sumOf("output_sequence_length") : totalOutputTokens;
+    const totalOsl = pools.output_sequence_length ? sumOf("output_sequence_length") : totalOutputTokens;
     const safeDiv = (a, b) => (b > 0 ? a / b : 0);
     const summaryRows = [
       ["Request Count", requestCount.toFixed(2)],
       ["Benchmark Duration (sec)", durationSec.toFixed(2)],
       ["Request Throughput (requests/sec)", safeDiv(requestCount, durationSec).toFixed(2)],
-      ["Output Token Throughput (tokens/sec)", safeDiv(totalOutputTokens, durationSec).toFixed(2)],
+      ["Output Token Throughput (tokens/sec)", safeDiv(totalOsl, durationSec).toFixed(2)],
       ["Input Token Throughput (tokens/sec)", safeDiv(totalInputTokens, durationSec).toFixed(2)],
-      ["Total Token Throughput (tokens/sec)", safeDiv(totalInputTokens + totalOutputTokens, durationSec).toFixed(2)],
+      ["Total Token Throughput (tokens/sec)", safeDiv(totalInputTokens + totalOsl, durationSec).toFixed(2)],
       ["Total Input Sequence Length (tokens)", totalInputTokens.toFixed(2)],
-      ["Total Output Sequence Length (tokens)", totalOutputSeq.toFixed(2)],
+      ["Total Output Sequence Length (tokens)", totalOsl.toFixed(2)],
       ["Total Output Tokens (tokens)", totalOutputTokens.toFixed(2)],
     ];
     const interactivity = histE2eNormalizedInteractivity(filtered, units);
@@ -8713,12 +8779,22 @@
       ? `<h4 style="margin:22px 0 10px">시간대별 그래프</h4><div class="metrics-grid cols-2">${cards.map(historyMetricCardShellHtml).join("")}</div>`
       : "";
 
+    // 슬라이더를 끄는 동안 계속 다시 계산하지 않게 잠깐 모았다가(150ms) 한 번만, 그것도 비동기로 계산한다.
+    // 계산 중에 구간이 또 바뀌면 이전 계산은 버린다(generation).
+    let recomputeTimer = null, generation = 0;
     wireResultTimeFilterControls(filterHost, () => {
-      const recomputed = buildResultDataForWindow(
-        state.resultRaw.records, state.resultRaw.units, state.resultTsFilter.startMs, state.resultTsFilter.endMs
-      );
-      renderResultStatsSections(statsHost, recomputed);
-      renderResultTsCharts();
+      clearTimeout(recomputeTimer);
+      recomputeTimer = setTimeout(async () => {
+        const myGen = ++generation;
+        const raw = state.resultRaw;
+        if (!raw) return;
+        const recomputed = await buildResultDataForWindowAsync(
+          raw.records, raw.units, state.resultTsFilter.startMs, state.resultTsFilter.endMs, () => myGen !== generation
+        );
+        if (!recomputed || myGen !== generation || !statsHost.isConnected) return;
+        renderResultStatsSections(statsHost, recomputed);
+        renderResultTsCharts();
+      }, 150);
     });
   }
 
@@ -9313,7 +9389,7 @@
         try {
           const res = await fetch("/api/a2a-test", {
             method: "POST", headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ agent, text, requestBody }),
+            body: JSON.stringify({ agent, text, requestBody, agentId: state.a2a.savedAgentId || null }),
           });
           const data = await res.json();
           const stepsText = (data.steps || []).map(formatA2aStep).join("\n\n");
@@ -9342,7 +9418,7 @@
         try {
           const res = await fetch("/api/a2a-card", {
             method: "POST", headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ agentCardUrl, apiKey: (d.apiKey || "").trim() }),
+            body: JSON.stringify({ agentCardUrl, apiKey: (d.apiKey || "").trim(), agentId: state.a2a.savedAgentId || null }),
           });
           const data = await res.json();
           if (data.error) {

@@ -23,7 +23,7 @@ $controlPanelSrc = Join-Path $Root "..\control-panel"
 # 있는 세션이 갑자기 docker 모드로 바뀌는 등 설정이 조용히 날아간다. /XF로 항상 제외한다
 # - start.ps1이 실행할 때마다 이 파일을 알아서 새로 쓰므로(기존 값 보존하면서) 여기서
 # 안 건드려도 다음 실행 때 항상 올바르게 맞춰진다.
-robocopy $controlPanelSrc $controlPanelDist /MIR /XF "runtime-settings.json" /NFL /NDL /NJH /NJS | Out-Null
+robocopy $controlPanelSrc $controlPanelDist /MIR /XF "runtime-settings.json" "schedules.json" "credentials.json" "access-token.txt" "*.tmp" "*.log" /XD "a2a-attachments" "artifacts" /NFL /NDL /NJH /NJS | Out-Null
 if ($LASTEXITCODE -ge 8) { throw "control-panel 동기화 실패 (robocopy 종료 코드 $LASTEXITCODE)" }
 Copy-Item -Force (Join-Path $Root "scripts\start-windows.ps1") (Join-Path $Dist "start.ps1")
 Copy-Item -Force (Join-Path $Root "scripts\stop-windows.ps1") (Join-Path $Dist "stop.ps1")
@@ -38,14 +38,11 @@ if (Test-Path $bundleInfo) {
   [System.IO.File]::WriteAllLines($bundleInfo, $infoLines)
 }
 
-Write-Host "[2/2] 재압축"
-Add-Type -AssemblyName System.IO.Compression
-Add-Type -AssemblyName System.IO.Compression.FileSystem
+Write-Host "[2/2] 스키마 검사 및 재압축"
+# 이 dist는 실제로 쓰던 배포본일 수 있다 - results/logs/mlflow_data/설정/레코딩은 그대로 두고 ZIP에서만 뺀다.
+& (Join-Path $Dist "node\node.exe") (Join-Path $Dist "control-panel\tools\check-cli-schema.js") (Join-Path $Dist "runtime\python.exe")
+if ($LASTEXITCODE -ne 0) { throw "번들 aiperf CLI와 UI 옵션 스키마가 맞지 않아 재압축을 중단합니다 (위 메시지 참고)." }
+. (Join-Path $ScriptDir "bundle-common.ps1")
 $zipPath = Join-Path $Root "ares-offline-bundle-windows-v$AppVersion.zip"
-Remove-Item $zipPath -ErrorAction SilentlyContinue
-[System.IO.Compression.ZipFile]::CreateFromDirectory($Dist, $zipPath, [System.IO.Compression.CompressionLevel]::Optimal, $false)
-$fileCount = (Get-ChildItem -Recurse -File $Dist).Count
-$zipEntryCount = ([System.IO.Compression.ZipFile]::OpenRead($zipPath)).Entries.Count
-Write-Host "  검증: dist 파일 수=$fileCount, zip 엔트리 수=$zipEntryCount"
-if ($zipEntryCount -lt $fileCount) { throw "압축 중 일부 파일 누락 (dist=$fileCount, zip=$zipEntryCount)" }
+New-BundleZip -Dist $Dist -ZipPath $zipPath -ScriptDir $ScriptDir
 Write-Host "완료: $zipPath"

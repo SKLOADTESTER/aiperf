@@ -3,7 +3,51 @@
 // (leading "--" stripped, kept as-is otherwise) so the client form and the server agree
 // on a single naming convention.
 
+const { encodeHeaderArg, decodeHeaderArg } = require("./security");
 const path = require("path");
+const fs = require("fs");
+
+// 같은 초에 같은 설정으로 두 번 실행해도(스케줄+수동, 분산 노드, 재실행 연타 등) 결과 폴더가 겹치지 않게
+// 이 프로세스가 이미 나눠준 폴더 이름을 기억한다. 이미 있거나 나눠준 이름이면 _2, _3...을 붙인다.
+const reservedDirs = new Set();
+function reserveUniqueDir(dir) {
+  let candidate = dir;
+  for (let n = 2; reservedDirs.has(path.resolve(candidate)) || fs.existsSync(candidate); n++) {
+    candidate = `${dir}_${n}`;
+  }
+  reservedDirs.add(path.resolve(candidate));
+  return candidate;
+}
+function timestampNow(now = new Date()) {
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+}
+
+// 목록형 값 나누기. 대부분은 줄바꿈/쉼표로 나누지만, 헤더 값에는 쉼표가 정상적으로 들어간다
+// ("Accept: text/html, application/json", "Cookie: a=1, b=2") - 헤더는 줄 단위로만 나눈다. 예전 프리셋처럼
+// 한 줄에 "A:1,B:2"로 여러 헤더를 쉼표로 이어 쓴 경우만, 쉼표 뒤가 "이름:" 모양일 때 나눈다.
+const HEADER_LIKE_LIST_KEYS = new Set(["header"]);
+function splitCommaJoinedHeaders(line) {
+  const parts = [];
+  let current = "";
+  for (const piece of line.split(",")) {
+    if (current && /^\s*[A-Za-z0-9!#$%&'*+.^_`|~-]+\s*:/.test(piece)) {
+      parts.push(current);
+      current = piece;
+    } else {
+      current = current ? `${current},${piece}` : piece;
+    }
+  }
+  if (current) parts.push(current);
+  return parts;
+}
+function splitListValue(option, raw) {
+  const text = String(raw);
+  if (HEADER_LIKE_LIST_KEYS.has(keyFor(option))) {
+    return text.split(/\r?\n/).flatMap(splitCommaJoinedHeaders).map((s) => s.trim()).filter(Boolean);
+  }
+  return text.split(/[\n,]/).map((s) => s.trim()).filter(Boolean);
+}
 
 function keyFor(option) {
   return option.primary.replace(/^--/, "");
@@ -59,14 +103,14 @@ function computeDefaultArtifactDir(config, artifactRoot) {
 // 위 computeDefaultArtifactDir이 채웠든) 그 밑에 <profile-export-prefix>_<실행시각> 폴더를
 // 하나 더 만들어서, 같은 output-artifact-dir을 그대로 두고 여러 번 실행해도 결과가 서로
 // 안 겹치고 매번 새 폴더에 쌓이게 한다.
-function applyAutoTimestampFolder(config, enabled) {
+function applyAutoTimestampFolder(config, enabled, reserve = true) {
   if (!enabled || !config["output-artifact-dir"]) return config;
   const base = String(config["profile-export-prefix"] || config["profile-export-file"] || "run")
     .replace(WINDOWS_UNSAFE_PATH_CHARS, "-");
-  const now = new Date();
-  const pad = (n) => String(n).padStart(2, "0");
-  const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
-  return { ...config, "output-artifact-dir": path.join(config["output-artifact-dir"], `${base}_${stamp}`) };
+  const wanted = path.join(config["output-artifact-dir"], `${base}_${timestampNow()}`);
+  // 미리보기는 이름을 예약하지 않는다(미리보기를 여러 번 그려도 실제 실행 폴더 번호가 밀리지 않게).
+  const dir = reserve ? reserveUniqueDir(wanted) : wanted;
+  return { ...config, "output-artifact-dir": dir };
 }
 
 // --config(레코딩 기반 YAML)가 있으면 그 안에 이미 endpoint/dataset 섹션이 통째로
@@ -84,7 +128,7 @@ const CONFIG_CONFLICTING_KEYS = [
   "input-file", "custom-dataset-type", "dataset-sampling-strategy",
 ];
 
-function buildArgs(schema, config, artifactRoot, autoTimestampFolder) {
+function buildArgs(schema, config, artifactRoot, autoTimestampFolder, opts = {}) {
   if (config["config"]) {
     const stripped = { ...config };
     for (const key of CONFIG_CONFLICTING_KEYS) delete stripped[key];
@@ -92,7 +136,7 @@ function buildArgs(schema, config, artifactRoot, autoTimestampFolder) {
   }
   const defaultDir = computeDefaultArtifactDir(config, artifactRoot);
   if (defaultDir) config = { ...config, "output-artifact-dir": defaultDir };
-  config = applyAutoTimestampFolder(config, autoTimestampFolder);
+  config = applyAutoTimestampFolder(config, autoTimestampFolder, opts.reserveDir !== false);
   const args = [];
   const allOptions = schema.flatMap((c) => c.options);
 
@@ -120,14 +164,10 @@ function buildArgs(schema, config, artifactRoot, autoTimestampFolder) {
     }
 
     if (option.type === "list" || option.type === "list-default") {
-      const items = Array.isArray(raw)
-        ? raw
-        : String(raw)
-            .split(/[\n,]/)
-            .map((s) => s.trim())
-            .filter(Boolean);
+      const items = Array.isArray(raw) ? raw : splitListValue(option, raw);
+      const isHeader = HEADER_LIKE_LIST_KEYS.has(keyFor(option));
       for (const item of items) {
-        args.push(option.primary, item);
+        args.push(option.primary, isHeader ? encodeHeaderArg(item) : item);
       }
       continue;
     }
@@ -169,9 +209,13 @@ function configFromArgs(schema, args) {
     const value = args[i + 1];
     if (value === undefined) { i++; continue; }
     if (option.type === "list" || option.type === "list-default") {
-      const existing = config[key] ? String(config[key]).split(",") : [];
-      existing.push(value);
-      config[key] = existing.join(",");
+      // 헤더는 값에 쉼표가 들어갈 수 있어 줄바꿈으로 잇는다(splitListValue와 짝).
+      const isHeader = HEADER_LIKE_LIST_KEYS.has(key);
+      const sep = isHeader ? "\n" : ",";
+      // JSON 형태 헤더({"이름":"값"})는 화면 입력 형태("이름: 값" 줄)로 되돌린다.
+      const decoded = isHeader && String(value).trim().startsWith("{") ? decodeHeaderArg(value) : null;
+      const text = decoded ? decoded.map((h) => `${h.name}: ${h.value}`).join("\n") : value;
+      config[key] = config[key] ? `${config[key]}${sep}${text}` : text;
     } else {
       config[key] = value;
     }
@@ -181,7 +225,7 @@ function configFromArgs(schema, args) {
 }
 
 function buildCommandPreview(schema, config, runner, artifactRoot, autoTimestampFolder) {
-  const args = buildArgs(schema, config, artifactRoot, autoTimestampFolder);
+  const args = buildArgs(schema, config, artifactRoot, autoTimestampFolder, { reserveDir: false });
   const pythonPath = (runner && runner.pythonPath) || "python";
   if (runner && runner.mode === "docker") {
     return [
@@ -194,4 +238,4 @@ function buildCommandPreview(schema, config, runner, artifactRoot, autoTimestamp
   return [pythonPath, "-m", "aiperf", "profile", ...args];
 }
 
-module.exports = { buildArgs, buildCommandPreview, configFromArgs, keyFor, negativeFlag };
+module.exports = { buildArgs, buildCommandPreview, configFromArgs, keyFor, negativeFlag, reserveUniqueDir, timestampNow, splitListValue };

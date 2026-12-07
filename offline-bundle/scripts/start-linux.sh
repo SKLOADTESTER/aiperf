@@ -26,33 +26,16 @@ export PYTHONWARNINGS="ignore::starlette.exceptions.StarletteDeprecationWarning"
 
 mkdir -p "$MLFLOW_DATA" "$ROOT/results" "$ROOT/control-panel/data"
 
-# 번들 경로에 맞춰 제어판 실행 설정을 매번 새로 기록 (사용자가 폴더를 옮겨도 항상 맞게 동작).
-# 단, 사용자가 설정 탭에서 추가한 "모델 -> 토크나이저 매핑" 같은 값까지 지우면 안 되므로,
-# 기존 파일이 있으면 그 값을 읽어서 같이 들고 간다 (경로 관련 필드만 새로 덮어씀).
-"$PYTHON" - "$ROOT/control-panel/data/runtime-settings.json" "$PYTHON" "$ROOT/results" <<'PYEOF'
-import json, sys
-path, python_path, artifact_root = sys.argv[1], sys.argv[2], sys.argv[3]
-tokenizer_map = {}
-try:
-    with open(path, "r", encoding="utf-8") as f:
-        existing = json.load(f)
-    tokenizer_map = existing.get("tokenizerMap") or {}
-except Exception:
-    pass
-settings = {
-    "runner": {"mode": "local", "pythonPath": python_path},
-    "mlflowUrl": "http://localhost:5000",
-    "artifactRoot": artifact_root,
-}
-if tokenizer_map:
-    settings["tokenizerMap"] = tokenizer_map
-with open(path, "w", encoding="utf-8") as f:
-    json.dump(settings, f, indent=2, ensure_ascii=False)
-PYEOF
+# 번들 경로에 맞춰 제어판 실행 설정의 경로 필드(runner/artifactRoot)만 매번 새로 기록하고,
+# 사용자가 저장한 나머지 값(부하발생기, A2A 에이전트, 저장된 엔드포인트, 토크나이저 매핑 등)은 그대로 보존한다.
+# (예전엔 tokenizerMap만 들고 가서 재시작할 때마다 remoteNodes/a2aAgents가 사라졌다.)
+"$NODE" "$ROOT/control-panel/tools/merge-runtime-settings.js" \
+  "$ROOT/control-panel/data/runtime-settings.json" "$PYTHON" "$ROOT/results"
 
 echo "MLflow 서버 시작 중... (http://localhost:5000)"
+# MLflow는 인증이 없으므로 기본은 이 PC에서만 접속(127.0.0.1). 다른 PC에서 봐야 하면 MLFLOW_HOST=0.0.0.0 ./start.sh
 "$PYTHON" -m mlflow server \
-  --host 0.0.0.0 --port 5000 \
+  --host "${MLFLOW_HOST:-127.0.0.1}" --port 5000 \
   --backend-store-uri "sqlite:///$MLFLOW_DATA/mlflow.db" \
   --default-artifact-root "$MLFLOW_DATA/artifacts" \
   > "$ROOT/mlflow_data/mlflow.log" 2>&1 &

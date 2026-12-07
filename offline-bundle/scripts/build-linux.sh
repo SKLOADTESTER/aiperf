@@ -48,12 +48,34 @@ rm "$DIST/node.tar.xz"
 echo "[6/7] control-panel / datasets 복사, 실행 스크립트 포함"
 cp -r "$ROOT/../control-panel" "$DIST/control-panel"
 rm -rf "$DIST/control-panel/node_modules"
+# 개발 PC의 운영 설정/인증 정보/레코딩/결과는 번들에 넣지 않는다 (압축 단계에서도 한 번 더 거르고 검사함).
+rm -f "$DIST/control-panel/data/runtime-settings.json" "$DIST/control-panel/data/schedules.json" \
+      "$DIST/control-panel/data/credentials.json" "$DIST/control-panel/data/access-token.txt" \
+      "$DIST/control-panel/data/"*.tmp
+find "$DIST/control-panel/data/recorded-configs" -mindepth 1 ! -name .gitkeep -exec rm -rf {} + 2>/dev/null || true
+rm -rf "$DIST/control-panel/data/a2a-attachments" "$DIST/control-panel/artifacts"
 [ -d "$ROOT/datasets" ] && cp -r "$ROOT/datasets" "$DIST/datasets"
 cp "$ROOT/scripts/start-linux.sh" "$DIST/start.sh"
 chmod +x "$DIST/start.sh"
 
-echo "[7/7] 압축"
+echo "[7/7] 스키마 검사 및 압축"
+# 번들 aiperf CLI가 UI 옵션 스키마/requirements-lock과 맞는지 확인 - 어긋나면 배포본을 만들지 않는다.
+"$DIST/node/bin/node" "$DIST/control-panel/tools/check-cli-schema.js" "$DIST/runtime/bin/python3"
 TARBALL="$ROOT/ares-offline-bundle-linux.tar.gz"
 rm -f "$TARBALL"
-tar czf "$TARBALL" -C "$DIST" .
+EXCLUDE_FILE="$ROOT/scripts/bundle-exclude.txt"
+PATTERNS="$(grep -v '^[[:space:]]*#' "$EXCLUDE_FILE" | grep -v '^[[:space:]]*$')"
+# 결과/로그/운영 설정/인증 정보는 bundle-exclude.txt로 걸러서 파일 목록을 만든 뒤 그 목록만 압축한다.
+LIST="$(mktemp)"
+(cd "$DIST" && find . -type f | sed 's|^\./||' | grep -viE -f <(printf '%s\n' "$PATTERNS") || true) > "$LIST"
+tar czf "$TARBALL" -C "$DIST" -T "$LIST"
+rm -f "$LIST"
+# 완성된 아카이브를 다시 검사해 민감 경로가 하나라도 있으면 지우고 실패시킨다.
+BAD="$(tar tzf "$TARBALL" | sed 's|^\./||' | grep -iE -f <(printf '%s\n' "$PATTERNS") || true)"
+if [ -n "$BAD" ]; then
+  rm -f "$TARBALL"
+  echo "배포 아카이브에 민감 파일이 포함되어 삭제했습니다:" >&2
+  echo "$BAD" >&2
+  exit 1
+fi
 echo "완료: $TARBALL"

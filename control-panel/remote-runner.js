@@ -76,6 +76,38 @@ function remotePythonExe(node) {
   return path.win32.join(remoteRuntimeDir(node), "python.exe");
 }
 
+// 원격 실행 중단. 로컬 ssh 클라이언트를 끊어도 원격 Windows의 aiperf(와 그 워커들)는 계속 돌 수 있다 -
+// 그 실행에만 쓰인 결과 폴더 경로(marker)가 명령줄에 들어 있는 프로세스를 찾아, 그 자손까지 트리째
+// 종료하고 남은 프로세스 수를 센다. PowerShell 스크립트는 -EncodedCommand(UTF-16LE base64)로 넘겨
+// cmd.exe 따옴표 규칙을 피한다.
+async function stopRemoteRun(node, marker) {
+  const escaped = String(marker).replace(/'/g, "''");
+  const script = `
+$ErrorActionPreference = 'SilentlyContinue'
+$marker = '${escaped}'
+$all = Get-CimInstance Win32_Process
+$roots = $all | Where-Object { $_.CommandLine -and $_.CommandLine.Contains($marker) -and $_.ProcessId -ne $PID }
+$ids = New-Object System.Collections.Generic.List[int]
+foreach ($r in $roots) { $ids.Add([int]$r.ProcessId) }
+for ($i = 0; $i -lt $ids.Count; $i++) {
+  foreach ($c in ($all | Where-Object { $_.ParentProcessId -eq $ids[$i] })) { if (-not $ids.Contains([int]$c.ProcessId)) { $ids.Add([int]$c.ProcessId) } }
+}
+foreach ($id in $ids) { Stop-Process -Id $id -Force }
+Start-Sleep -Seconds 2
+$alive = @($ids | Where-Object { Get-Process -Id $_ -ErrorAction SilentlyContinue })
+Write-Output ("__STOP_RESULT__ targeted=" + $ids.Count + " alive=" + $alive.Count)
+`;
+  const encoded = Buffer.from(script, "utf16le").toString("base64");
+  const result = await sshExec(node, `powershell -NoProfile -NonInteractive -EncodedCommand ${encoded}`, { timeoutMs: 30000 });
+  const m = /__STOP_RESULT__ targeted=(\d+) alive=(\d+)/.exec(result.stdout || "");
+  if (!m) {
+    return { ok: false, confirmed: false, error: (result.stderr || "").trim() || (result.timedOut ? "SSH 시간 초과" : "원격 종료 결과를 확인하지 못했습니다") };
+  }
+  const targeted = Number(m[1]);
+  const alive = Number(m[2]);
+  return { ok: alive === 0, confirmed: true, targeted, alive };
+}
+
 // 상태: "unreachable"(SSH 자체가 안 됨) | "reachable_no_runtime"(SSH는 되는데 배포 전) |
 // "ready"(aiperf까지 확인됨, version 포함) | "error"(SSH는 됐는데 원인불명 실패)
 async function checkNodeHealth(node) {
@@ -188,4 +220,4 @@ function fetchRemoteDir(node, remoteDir, localDir, onLine) {
   });
 }
 
-module.exports = { sshArgsFor, sshExec, checkNodeHealth, remoteRuntimeDir, remotePythonExe, deployBundle, fetchRemoteDir };
+module.exports = { sshArgsFor, sshExec, checkNodeHealth, remoteRuntimeDir, remotePythonExe, deployBundle, fetchRemoteDir, stopRemoteRun };

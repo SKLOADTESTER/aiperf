@@ -37,42 +37,13 @@ $env:PYTHONWARNINGS = "ignore::starlette.exceptions.StarletteDeprecationWarning"
 New-Item -ItemType Directory -Force -Path $MlflowDataDir | Out-Null
 New-Item -ItemType Directory -Force -Path (Join-Path $Root "results") | Out-Null
 
-# 번들 경로에 맞춰 제어판 실행 설정을 매번 새로 기록 (사용자가 폴더를 옮겨도 항상 맞게 동작).
-# 단, 사용자가 홈 화면/설정 탭에서 추가한 값들(모델->토크나이저 매핑, 저장된 엔드포인트,
-# 부하발생기 목록)까지 지우면 안 되므로, 기존 파일이 있으면 그 값을 읽어서 같이 들고 간다
-# (경로 관련 필드만 새로 덮어씀). 예전엔 tokenizerMap만 보존하고 savedEndpoints/remoteNodes는
-# 빠져 있어서, start.ps1으로 재시작할 때마다 사용자가 등록해둔 엔드포인트/부하발생기가
-# 전부 사라지는 실제 버그가 있었다(사용자 보고로 확인) - 나머지도 같이 보존한다.
+# 번들 경로에 맞춰 제어판 실행 설정의 경로 필드(runner/artifactRoot)만 매번 새로 기록하고,
+# 사용자가 저장한 나머지 값(토크나이저 매핑, 저장된 엔드포인트, 부하발생기, A2A 에이전트, 사전테스트 로그 폴더 등)은
+# 키 단위로 전부 보존한다. 예전엔 몇 개 키만 골라 ConvertTo-Json(-Depth 5)으로 다시 써서, 목록에 없는 키는 사라지고
+# 깊은 구조(A2A 요청 단계)는 잘릴 수 있었다. JSON 병합은 번들 Node로 한다(BOM 없는 UTF-8, 원자적 쓰기).
 $settingsPath = Join-Path $Root "control-panel\data\runtime-settings.json"
-$existingTokenizerMap = $null
-$existingSavedEndpoints = $null
-$existingRemoteNodes = $null
-$existingA2aAgents = $null
-if (Test-Path $settingsPath) {
-  try {
-    $existing = Get-Content $settingsPath -Raw -Encoding UTF8 | ConvertFrom-Json
-    if ($existing.tokenizerMap) { $existingTokenizerMap = $existing.tokenizerMap }
-    if ($existing.savedEndpoints) { $existingSavedEndpoints = $existing.savedEndpoints }
-    if ($existing.remoteNodes) { $existingRemoteNodes = $existing.remoteNodes }
-    if ($existing.a2aAgents) { $existingA2aAgents = $existing.a2aAgents }
-  } catch {}
-}
-$settingsObj = @{
-  runner = @{ mode = "local"; pythonPath = $Python }
-  mlflowUrl = "http://localhost:5000"
-  artifactRoot = (Join-Path $Root "results")
-}
-if ($existingTokenizerMap) { $settingsObj.tokenizerMap = $existingTokenizerMap }
-if ($existingSavedEndpoints) { $settingsObj.savedEndpoints = $existingSavedEndpoints }
-if ($existingRemoteNodes) { $settingsObj.remoteNodes = $existingRemoteNodes }
-if ($existingA2aAgents) { $settingsObj.a2aAgents = $existingA2aAgents }
-$settings = $settingsObj | ConvertTo-Json -Depth 5
-New-Item -ItemType Directory -Force -Path (Join-Path $Root "control-panel\data") | Out-Null
-# Set-Content -Encoding utf8는 Windows PowerShell 5.1에서 항상 BOM을 붙이는데,
-# control-panel(Node.js)의 JSON.parse는 BOM을 못 걷어내고 파싱 자체를 실패시켜서
-# 저장된 값이 통째로 무시되고 기본값으로 조용히 되돌아가는 버그가 있었다.
-# BOM 없는 UTF-8로 직접 써서 이 문제를 원천적으로 피한다.
-[System.IO.File]::WriteAllText($settingsPath, $settings, (New-Object System.Text.UTF8Encoding($false)))
+& $Node (Join-Path $Root "control-panel\tools\merge-runtime-settings.js") $settingsPath $Python (Join-Path $Root "results")
+if ($LASTEXITCODE -ne 0) { throw "runtime-settings.json 갱신 실패 (종료 코드 $LASTEXITCODE)" }
 
 # Start-Process -WindowStyle Hidden으로 띄운 프로세스는 stdout/stderr가 그냥 버려진다 -
 # 자식 프로세스가 시작 직후 죽어도(포트 충돌, 네이티브 모듈 로드 실패 등) 원인이 전혀 안
@@ -120,9 +91,11 @@ $sqliteUri = "sqlite:///$($MlflowDataDir -replace '\\','/')/mlflow.db"
 # CSV/JSON/로그 파일과 mlflow_export.json은 전부 조용히 업로드 실패한다 - 실제로
 # 재현해서 확인함. file:/// 스킴을 명시하면 Windows 드라이브 경로도 정상 처리된다.
 $artifactUri = "file:///$($MlflowDataDir -replace '\\','/')/artifacts"
+# MLflow는 인증이 없으므로 기본은 이 PC에서만 접속(127.0.0.1). 다른 PC에서 봐야 하면 $env:MLFLOW_HOST="0.0.0.0" 후 실행.
+$MlflowHost = if ($env:MLFLOW_HOST) { $env:MLFLOW_HOST } else { "127.0.0.1" }
 $mlflowProc = Start-Process -FilePath $Python -ArgumentList @(
   "-m", "mlflow", "server",
-  "--host", "0.0.0.0", "--port", "5000",
+  "--host", $MlflowHost, "--port", "5000",
   "--backend-store-uri", "`"$sqliteUri`"",
   "--default-artifact-root", "`"$artifactUri`""
 ) -PassThru -WindowStyle Hidden -RedirectStandardOutput $MlflowOutLog -RedirectStandardError $MlflowErrLog

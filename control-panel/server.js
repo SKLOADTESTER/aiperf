@@ -5,7 +5,7 @@ const os = require("os");
 const path = require("path");
 const crypto = require("crypto");
 const { spawn, spawnSync, execFile } = require("child_process");
-const { buildArgs, buildCommandPreview, configFromArgs } = require("./command-builder");
+const { buildArgs, buildCommandPreview, configFromArgs, reserveUniqueDir, timestampNow } = require("./command-builder");
 const { analyzeRecording, tokenizeCurl } = require("./recording-analyzer");
 const { RecordingSession, findBrowserExecutable, makeTempUserDataDir } = require("./cdp-recorder");
 const remoteRunner = require("./remote-runner");
@@ -13,6 +13,8 @@ const resultMerger = require("./result-merger");
 const a2aProxy = require("./a2a-proxy");
 const thinkTime = require("./think-time-dataset");
 const configRamp = require("./config-ramp");
+const security = require("./security");
+const processTree = require("./process-tree");
 
 // aiperf는 stdout이 진짜 터미널(TTY)인지 자동 감지해서, 파이프로 캡처되는 상황(우리가
 // child_process.spawn으로 하던 방식)이면 --ui-type을 자동으로 "none"으로 낮춰버려서
@@ -37,8 +39,25 @@ function stripAnsi(str) {
 }
 
 const PORT = Number(process.env.CONTROL_PANEL_PORT) || 4500;
+// 기본은 이 PC에서만 접속(루프백). 다른 PC에서 접속하려면 CONTROL_PANEL_HOST=0.0.0.0(또는 특정 IP)으로
+// 명시적으로 켜야 하고, 그때는 토큰 인증(CONTROL_PANEL_TOKEN, 없으면 data/access-token.txt 자동 생성)과
+// 역할 검사(security.js createAccessControl)를 거친다.
+const HOST = process.env.CONTROL_PANEL_HOST || "127.0.0.1";
 const ROOT = __dirname;
 const DATA_DIR = path.join(ROOT, "data");
+const accessControl = security.createAccessControl({ bindHost: HOST, dataDir: path.join(__dirname, "data") });
+// 재실행에 필요한 API 키·인증 헤더 원본값 - 실행 스냅샷(run_config.json)에는 참조만 남긴다.
+const credentialStore = new security.CredentialStore(path.join(__dirname, "data", "credentials.json"));
+// 요청 본문 크기 상한 - 레코딩 분석(SSE 응답 원문 포함)만 크게 허용한다.
+const MAX_JSON_BODY_BYTES = 10 * 1024 * 1024;
+const MAX_RECORDING_BODY_BYTES = 50 * 1024 * 1024;
+// 끝난 실행을 메모리에 남겨 두는 한도 - 결과는 디스크에 있으므로 오래된 실행의 로그 버퍼만 비운다.
+const MAX_FINISHED_RUNS_IN_MEMORY = 30;
+const FINISHED_RUN_TTL_MS = 6 * 60 * 60 * 1000;
+// 실행 하나가 메모리에 들고 있는 로그/터미널 원문 상한(바이트).
+const RUN_LOG_MAX_BYTES = 8 * 1024 * 1024;
+// SSE 클라이언트 하나에 쌓여 있는(아직 못 보낸) 데이터 상한 - 넘으면 느린 클라이언트로 보고 끊는다.
+const SSE_MAX_PENDING_BYTES = 16 * 1024 * 1024;
 const SETTINGS_PATH = path.join(DATA_DIR, "runtime-settings.json");
 const SCHEDULES_PATH = path.join(DATA_DIR, "schedules.json");
 const SCHEMA_PATH = path.join(DATA_DIR, "options-schema.json");
@@ -59,12 +78,32 @@ function resolveArtifactRoot(settings) {
   return path.resolve(ROOT, settings.artifactRoot);
 }
 
+// 저장소에 같이 들어 있는 docker/docker-compose.yml. 예전 기본값(E:\docker\aiperf\...)은 개발 PC 전용 경로였다.
+const DEFAULT_DOCKER_COMPOSE_FILE = path.join(__dirname, "..", "docker", "docker-compose.yml");
+// docker-compose.yml이 저장소의 artifacts 폴더(= 기본 artifactRoot "../artifacts")를 컨테이너의 이 경로에 연결한다.
+const DOCKER_ARTIFACT_MOUNT = "/workspace/artifacts";
+
+// 도커 모드에서는 aiperf가 컨테이너 안에서 돈다 - 호스트 결과 폴더 경로를 그대로 넘기면 컨테이너에는 없는
+// 경로라 결과가 엉뚱한 곳(또는 실패)에 생긴다. artifactRoot 아래 경로는 컨테이너 마운트 경로로 바꾼다.
+function toContainerArtifactArgs(args, artifactRootAbs) {
+  const out = args.slice();
+  for (let i = 0; i < out.length - 1; i++) {
+    if (out[i] !== "--output-artifact-dir") continue;
+    const hostDir = path.resolve(ROOT, out[i + 1]);
+    if (security.isWithin(artifactRootAbs, hostDir)) {
+      const rel = path.relative(artifactRootAbs, hostDir).split(path.sep).join("/");
+      out[i + 1] = rel ? `${DOCKER_ARTIFACT_MOUNT}/${rel}` : DOCKER_ARTIFACT_MOUNT;
+    }
+  }
+  return out;
+}
+
 function loadSettings() {
   const defaults = {
     runner: {
       mode: "local", // "local" | "docker"
       pythonPath: "python",
-      dockerComposeFile: "E:\\docker\\aiperf\\docker-compose.yml",
+      dockerComposeFile: DEFAULT_DOCKER_COMPOSE_FILE,
       dockerService: "aiperf",
     },
     mlflowUrl: "http://localhost:5000",
@@ -125,10 +164,15 @@ function loadSettings() {
     let raw = fs.readFileSync(SETTINGS_PATH, "utf8");
     if (raw.charCodeAt(0) === 0xfeff) raw = raw.slice(1);
     const saved = JSON.parse(raw);
+    const savedRunner = { ...(saved.runner || {}) };
+    // 예전 기본값(개발 PC 전용 경로)이 저장돼 있고 그 파일이 이 PC에 없으면 저장소 기본 경로로 바로잡는다.
+    if (savedRunner.dockerComposeFile && !fs.existsSync(path.resolve(ROOT, savedRunner.dockerComposeFile))) {
+      delete savedRunner.dockerComposeFile;
+    }
     return {
       ...defaults,
       ...saved,
-      runner: { ...defaults.runner, ...(saved.runner || {}) },
+      runner: { ...defaults.runner, ...savedRunner },
       tokenizerMap: { ...defaults.tokenizerMap, ...(saved.tokenizerMap || {}) },
     };
   } catch {
@@ -138,7 +182,50 @@ function loadSettings() {
 
 function saveSettings(settings) {
   fs.mkdirSync(DATA_DIR, { recursive: true });
-  fs.writeFileSync(SETTINGS_PATH, JSON.stringify(settings, null, 2), "utf8");
+  // 임시 파일에 쓰고 바꿔치기 - 쓰는 도중 꺼져도 설정 파일이 반쯤 잘린 채 남지 않게.
+  const tmp = SETTINGS_PATH + ".tmp";
+  fs.writeFileSync(tmp, JSON.stringify(settings, null, 2), "utf8");
+  fs.renameSync(tmp, SETTINGS_PATH);
+}
+
+// 설정 화면(POST /api/settings)이 바꿀 수 있는 필드.
+const SETTINGS_WRITABLE_KEYS = ["mlflowUrl", "artifactRoot", "smoketestLogDir", "tokenizerMap", "a2aAttachmentDir"];
+
+// API 응답용 - 저장된 비밀값(A2A API 키)은 가린다. 설정이 있다는 사실(hasApiKey)만 알려 준다.
+function publicA2aAgent(agent) {
+  return { ...agent, apiKey: agent.apiKey ? security.SECRET_MASK : "", hasApiKey: !!agent.apiKey };
+}
+function publicSettings(settings) {
+  return { ...settings, a2aAgents: (settings.a2aAgents || []).map(publicA2aAgent) };
+}
+// "테스트 메시지 보내기" 응답에 실린 요청 헤더의 키를 가린다.
+// 단계 기록에는 요청 헤더가 여러 겹(step.headers, step.response.request.headers ...)으로 들어 있다 - 어느 깊이의
+// headers 객체든 인증 헤더를 가리고, 마지막으로 실제 키 값 문자열 자체도 지운다(바디/URL에 실린 경우 대비).
+function maskA2aStep(step, secretValues = []) {
+  if (!step || typeof step !== "object") return step;
+  const walk = (v, key) => {
+    if (Array.isArray(v)) return v.map((x) => walk(x));
+    if (!v || typeof v !== "object") return v;
+    const out = {};
+    for (const [k, x] of Object.entries(v)) {
+      out[k] = key === "headers" && security.isSecretHeaderName(k) ? security.SECRET_MASK : walk(x, k);
+    }
+    return out;
+  };
+  let masked = walk(step);
+  const secrets = secretValues.filter((s) => typeof s === "string" && s.length >= 4);
+  if (secrets.length) {
+    try { masked = JSON.parse(security.maskText(JSON.stringify(masked), secrets)); } catch {}
+  }
+  return masked;
+}
+// A2A 요청 스크립트의 ctx.readFileBase64()가 읽을 수 있는 유일한 폴더. 설정(a2aAttachmentDir)이 없으면
+// control-panel/data/a2a-attachments. 상대경로는 그 폴더 기준으로 풀고, 밖은 거부한다(a2a-script-runner.js).
+function resolveA2aAttachmentDir() {
+  const configured = loadSettings().a2aAttachmentDir;
+  const dir = configured ? path.resolve(ROOT, configured) : path.join(DATA_DIR, "a2a-attachments");
+  try { fs.mkdirSync(dir, { recursive: true }); } catch {}
+  return dir;
 }
 
 // ---- 스케줄 (저장된 프리셋을 정해진 시간에 자동 실행) ----
@@ -230,12 +317,62 @@ function startScheduleChecker() {
 // ---- run registry ----
 const runs = new Map(); // runId -> { proc, lines, status, clients:Set<res>, args, startedAt, endedAt, config }
 
-function broadcast(run, event, data) {
-  const payload = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
-  for (const res of run.clients) {
-    try { res.write(payload); } catch {}
+// SSE 한 건을 보낸다. 받는 쪽이 못 따라와서(탭이 멈춤/느린 네트워크) 보내지 못한 데이터가 상한을 넘으면
+// 그 클라이언트를 끊는다 - 안 그러면 Node가 그 소켓 버퍼를 끝없이 키워 서버 메모리가 바닥난다.
+// 브라우저 EventSource는 끊기면 자동 재연결하고, 재연결 시 init 이벤트로 최신 상태를 다시 받는다.
+function sseWrite(clients, res, payload) {
+  try {
+    if (res.writableLength > SSE_MAX_PENDING_BYTES) {
+      clients.delete(res);
+      res.destroy();
+      return;
+    }
+    res.write(payload);
+  } catch {
+    clients.delete(res);
   }
 }
+
+function broadcast(run, event, data) {
+  const payload = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+  for (const res of [...run.clients]) sseWrite(run.clients, res, payload);
+}
+
+// 실행 하나가 메모리에 들고 있는 원문(로그/터미널)을 바이트 상한 안으로 자른다.
+function pushCapped(run, listKey, bytesKey, text) {
+  run[listKey].push(text);
+  run[bytesKey] = (run[bytesKey] || 0) + text.length;
+  while (run[bytesKey] > RUN_LOG_MAX_BYTES && run[listKey].length > 1) {
+    run[bytesKey] -= run[listKey].shift().length;
+  }
+}
+
+// 끝난 실행이 runs Map에 무한히 쌓이지 않게 정리한다 - 최근 MAX_FINISHED_RUNS_IN_MEMORY개는 그대로
+// 두고(실행 화면 재접속/분산 취합에 필요), 그보다 오래됐거나 TTL이 지난 것은 지운다. 분산 실행이
+// 아직 참조하는(취합 전) 실행은 남긴다. 결과 자체는 디스크(결과 폴더)에 있어 영향이 없다.
+function pruneFinishedRuns() {
+  const pinned = new Set();
+  for (const dist of distributedRuns.values()) {
+    if (!dist.finalized) for (const nr of dist.nodeRuns) pinned.add(nr.runId);
+  }
+  const finished = [...runs.values()]
+    .filter((r) => r.status !== "running" && r.status !== "stopping" && !pinned.has(r.id))
+    .sort((a, b) => (b.endedAt || 0) - (a.endedAt || 0));
+  const now = Date.now();
+  finished.forEach((r, i) => {
+    if (i >= MAX_FINISHED_RUNS_IN_MEMORY || (r.endedAt && now - r.endedAt > FINISHED_RUN_TTL_MS)) {
+      for (const c of r.clients) { try { c.end(); } catch {} }
+      runs.delete(r.id);
+    }
+  });
+  for (const [id, dist] of distributedRuns) {
+    if (dist.finalized && now - (dist.finalizedAt || dist.createdAt) > FINISHED_RUN_TTL_MS) distributedRuns.delete(id);
+  }
+  for (const [id, job] of remoteDeployJobs) {
+    if (job.status !== "running" && now - (job.endedAt || 0) > FINISHED_RUN_TTL_MS) remoteDeployJobs.delete(id);
+  }
+}
+setInterval(pruneFinishedRuns, 60 * 1000).unref();
 
 // ---- 부하발생기 배포 작업 registry (원격 노드에 오프라인 번들 tar 스트리밍) ----
 const remoteDeployJobs = new Map(); // deployId -> { nodeId, lines, status, clients:Set<res> }
@@ -246,9 +383,7 @@ const distributedRuns = new Map(); // distId -> { id, nodeRuns:[{nodeId,runId,la
 
 function broadcastDeploy(job, event, data) {
   const payload = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
-  for (const res of job.clients) {
-    try { res.write(payload); } catch {}
-  }
+  for (const res of [...job.clients]) sseWrite(job.clients, res, payload);
 }
 
 // ---- 크롬 실시간 녹화 세션 registry (LoadRunner 스타일 "녹화" 기능) ----
@@ -259,9 +394,7 @@ const recordingSessions = new Map(); // id -> RecordingSession
 
 function broadcastRecording(session, event, data) {
   const payload = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
-  for (const res of session.clients) {
-    try { res.write(payload); } catch {}
-  }
+  for (const res of [...session.clients]) sseWrite(session.clients, res, payload);
 }
 
 // 라이브 목록엔 본문(SSE 응답 전체)까지 매번 실어보낼 필요가 없다 - 사용자가 실제로
@@ -289,14 +422,13 @@ function flushBuffers(run) {
   clearTimeout(run.flushTimer);
   run.flushTimer = null;
   if (run.usePty && run.termBuffer) {
-    const data = run.termBuffer;
+    const data = security.maskText(run.termBuffer, run.secretValues);
     run.termBuffer = "";
     broadcast(run, "term", { data });
-    run.termLines.push(data);
-    if (run.termLines.length > 5000) run.termLines.shift();
+    pushCapped(run, "termLines", "termBytes", data);
   }
   if (run.logBuffer) {
-    const text = run.logBuffer;
+    const text = security.maskText(run.logBuffer, run.secretValues);
     run.logBuffer = "";
     broadcast(run, "log", { text });
   }
@@ -376,12 +508,10 @@ function freshenOutputArtifactDir(args) {
   const idx = args.lastIndexOf("--output-artifact-dir");
   if (idx === -1 || idx + 1 >= args.length) return args;
   const orig = args[idx + 1];
-  const now = new Date();
-  const pad = (n) => String(n).padStart(2, "0");
-  const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
-  const parent = /^run_\d{8}_\d{6}$/.test(path.basename(orig)) ? path.dirname(orig) : orig;
+  const parent = /^run_\d{8}_\d{6}(_\d+)?$/.test(path.basename(orig)) ? path.dirname(orig) : orig;
   const next = args.slice();
-  next[idx + 1] = path.join(parent, `run_${stamp}`);
+  // 같은 초에 재실행을 두 번 눌러도 서로 다른 폴더가 되게 예약한다(command-builder.js reserveUniqueDir).
+  next[idx + 1] = reserveUniqueDir(path.join(parent, `run_${timestampNow()}`));
   return next;
 }
 // aiperf 자체 CLI 파서는 같은 플래그가 두 번 오면(설령 뒤엣 값으로 덮어쓸 셈이었어도)
@@ -569,6 +699,8 @@ function readRequestErrorsFromRecords(artifactDir) {
     const groups = new Map();
     for (const line of lines) {
       if (!line.trim()) continue;
+      // 성공한 요청 줄(대부분)은 "error":null이라 파싱하지 않고 건너뛴다 - 기록 수십만 건에서도 빠르게 끝나게.
+      if (!line.includes('"error":{') && !line.includes('"error": {')) continue;
       let rec;
       try { rec = JSON.parse(line); } catch { continue; }
       const err = rec && rec.error;
@@ -836,21 +968,9 @@ function startGpuTelemetryWatcher(run) {
 // 기록한다는 한계 때문에 실시간이 아니라 압축 재생일 뿐이었다 - 사용자가 "실시간이
 // 아니면 의미 없다"고 판단해서 애니메이션 자체를 걷어냈다(startRequestFlowWatcher와
 // 그 SSE "reqflow" 이벤트 전부 제거). 이 함수는 결과 화면 쪽에서 여전히 쓰이므로 남긴다.
-function resolveRequestFlowFile(artifactDir) {
-  const defaultPath = path.join(artifactDir, "profile_export.jsonl");
-  if (fs.existsSync(defaultPath)) return defaultPath;
-  try {
-    const entries = fs.readdirSync(artifactDir);
-    // "_gpu_telemetry.jsonl"/"_raw.jsonl"(HTTP 트레이스 원본, --export-http-trace 전용)은
-    // 같은 폴더에 같이 있을 수 있는 다른 jsonl 파일이라 제외한다. Think Time + 파일 데이터셋일 때 우리가
-    // 결과 폴더에 만드는 파생 데이터셋(dataset_think_time.jsonl)도 "d"로 시작해 알파벳순으로 요청 기록보다
-    // 앞서기 때문에 반드시 제외해야 한다(안 그러면 --profile-export-prefix를 쓴 실행에서 시계열/오류 요약이
-    // 데이터셋 줄을 요청 기록으로 잘못 읽는다).
-    const custom = entries.find((f) => f.endsWith(".jsonl") && !f.endsWith("_gpu_telemetry.jsonl") && !f.endsWith("_raw.jsonl") && f !== thinkTime.DERIVED_DATASET_FILE);
-    return custom ? path.join(artifactDir, custom) : null;
-  } catch {
-    return null; // 원격 노드 실행 - GPU 텔레메트리와 동일하게 로컬 실행만 지원
-  }
+function resolveRequestFlowFile(artifactDir, prefix) {
+  // 접두어(--profile-export-prefix) 처리와 "요청 기록이 아닌 jsonl" 제외 규칙은 result-merger.js 한 곳에 둔다.
+  return resultMerger.resolveRequestFlowFile(artifactDir, prefix);
 }
 
 const AIPERF_LOG_POLL_INTERVAL_MS = 500;
@@ -908,18 +1028,43 @@ function startAiperfLogWatcher(run) {
   }, AIPERF_LOG_POLL_INTERVAL_MS);
 }
 
-// /api/run/:id/stop 버튼과 "스케줄 삭제 시 그 스케줄이 지금 돌리는 실행도 같이 중지"
-// (아래 DELETE /api/schedules/:id) 둘 다 쓰는 공통 강제 종료 로직.
+// /api/run/:id/stop 버튼, 스케줄 삭제, 분산 시작 실패 정리, 서버 종료가 쓰는 공통 중단 로직.
+// 반환 Promise는 "실제로 끝났는지"를 확인한 결과다: { exited, alive:[살아남은 PID], remote:{...} }.
+// - 로컬: 프로세스 트리(aiperf 워커 포함)를 찍어 두고 전부 종료한 뒤 PID가 남았는지 확인(process-tree.js).
+//   proc.kill()만 하면 최상위 python만 죽고 워커가 남아 부하를 계속 보낼 수 있었다.
+// - 도커: docker exec 클라이언트를 끊어도 컨테이너 안 aiperf는 계속 돈다 - 결과 폴더 경로로 찾아 pkill.
+// - 원격: ssh를 끊어도 원격 aiperf는 계속 돈다 - 원격에서 결과 폴더 경로로 찾아 트리째 종료(remote-runner.js).
 function stopRun(run) {
-  // node-pty의 kill()은 conpty 프로세스 자신만 끝내고, 그 밑에서 파생된 자식 프로세스
-  // (aiperf가 내부적으로 띄우는 워커들)는 pty 핸들을 물려받은 채로 계속 살아남아 화면에
-  // 계속 쓰는 경우가 있다 - 그러면 "중지"를 눌러도 실제로는 안 죽고, term 이벤트가
-  // 끝없이 쏟아져서 브라우저 탭이 멈춰버리는 현상으로 이어진다. Windows에서는 taskkill
-  // /T로 프로세스 트리 전체를 확실히 정리한다.
-  if (run.usePty && run.proc && run.proc.pid && process.platform === "win32") {
-    execFile("taskkill", ["/PID", String(run.proc.pid), "/T", "/F"], () => {});
-  }
-  try { run.proc && run.proc.kill(); } catch {}
+  if (run.stopPromise) return run.stopPromise;
+  run.stopRequestedAt = Date.now();
+  broadcast(run, "stopping", { at: run.stopRequestedAt });
+  run.stopPromise = (async () => {
+    const result = { exited: false, alive: [], remote: null, docker: null };
+    const pid = run.proc && run.proc.pid;
+    const remoteJob = run.isRemote && run.remoteNode && run.artifactDir
+      ? remoteRunner.stopRemoteRun(run.remoteNode, run.artifactDir).catch((e) => ({ ok: false, confirmed: false, error: e.message }))
+      : null;
+    if (run.dockerStop) {
+      const d = run.dockerStop;
+      result.docker = await new Promise((resolve) => {
+        execFile("docker", ["compose", "-f", d.composeFile, "exec", "-T", d.service, "pkill", "-TERM", "-f", d.marker], { windowsHide: true, timeout: 20000 },
+          (err) => resolve({ ok: !err || err.code === 1, note: err && err.code === 1 ? "일치하는 프로세스 없음(이미 종료)" : (err ? err.message : null) }));
+      });
+    }
+    if (pid) {
+      const tree = await processTree.killTreeAndVerify(pid, 10000);
+      result.alive = tree.alive;
+      result.exited = tree.exited;
+    } else {
+      result.exited = true;
+    }
+    if (remoteJob) result.remote = await remoteJob;
+    if (result.remote && !result.remote.ok) result.exited = false;
+    run.stopResult = { ...result, checkedAt: Date.now() };
+    broadcast(run, "stopresult", run.stopResult);
+    return run.stopResult;
+  })();
+  return run.stopPromise;
 }
 
 // source: 이 실행을 누가/무엇이 시작시켰는지 남기는 진단용 태그(예: "manual", "schedule:<id>",
@@ -934,6 +1079,16 @@ function startRun(config, runner, artifactRoot, autoTimestampFolder, useDashboar
   // 참고. 원본 배열을 그대로 참조하면 아래에서 --ui-type을 push할 때 호출자 쪽 배열까지
   // 같이 바뀌므로 복사해서 쓴다.
   const args = argsOverride ? argsOverride.slice() : buildArgs(schema, config, artifactRoot, autoTimestampFolder);
+  // 같은 결과 폴더를 쓰는 실행이 이미 돌고 있으면(자동 타임스탬프 폴더를 끈 채 같은 설정으로 두 번 실행 등)
+  // 두 aiperf가 같은 파일에 섞여 쓴다 - 새 실행은 번호를 붙인 다른 폴더로 보낸다.
+  {
+    const outIdx = args.lastIndexOf("--output-artifact-dir");
+    if (outIdx !== -1 && outIdx + 1 < args.length) {
+      const wanted = path.resolve(ROOT, args[outIdx + 1]);
+      const busy = [...runs.values()].some((r) => r.status === "running" && r.artifactDir && path.resolve(r.artifactDir) === wanted);
+      if (busy) args[outIdx + 1] = reserveUniqueDir(wanted);
+    }
+  }
   const isDocker = runner.mode === "docker";
   // 대시보드(PTY)는 로컬 모드에서만 지원한다 - docker exec는 -T(pty 미할당)를 쓰고 있고,
   // 여기서 -t로 바꿔도 "우리 프로세스 자체"가 아니라 "컨테이너 안 프로세스"에 pty가 필요해서
@@ -942,7 +1097,7 @@ function startRun(config, runner, artifactRoot, autoTimestampFolder, useDashboar
   if (usePty && !extractArgValue(args, "--ui-type")) {
     args.push("--ui-type", "dashboard");
   }
-  const composeAbsPath = path.resolve(ROOT, runner.dockerComposeFile || "../docker-compose.yml");
+  const composeAbsPath = path.resolve(ROOT, runner.dockerComposeFile || DEFAULT_DOCKER_COMPOSE_FILE);
   const cmd = isDocker ? "docker" : (runner.pythonPath || "python");
 
   // 홈 화면 "오늘 배포로 느려졌나?"(재실행+비교) 기능이 "직전 실행과 정확히 같은 설정으로
@@ -964,7 +1119,12 @@ function startRun(config, runner, artifactRoot, autoTimestampFolder, useDashboar
         // 나중에 다시 열어봤을 때도 "이건 비교용 재실행이었다"는 걸 알 수 있어야
         // 종합 분석에 비교 내용을 넣을 수 있다(비교 배너는 실행 직후 그 세션에서만
         // 보이고, run_config.json에 안 남기면 나중엔 그냥 평범한 실행처럼 보였다).
-        JSON.stringify({ config, args, savedAt: Date.now(), comparedAgainstDir: comparedAgainstDir || null, source }, null, 2),
+        // API 키·인증 헤더 값은 결과 폴더에 그대로 남기지 않는다 - 결과 폴더는 공유·복사되기 쉽다.
+        // 참조(secret-ref:...)로 바꿔 두고 실제 값은 data/credentials.json에만 둔다(재실행 시 되돌림).
+        (() => {
+          const refs = credentialStore.toRefs(args, config);
+          return JSON.stringify({ config: refs.config, args: refs.args, savedAt: Date.now(), comparedAgainstDir: comparedAgainstDir || null, source }, null, 2);
+        })(),
         "utf8"
       );
     } catch { /* 스냅샷 저장 실패해도 실행 자체는 막지 않는다 - "재실행" 기능만 못 쓰게 될 뿐 */ }
@@ -1001,7 +1161,8 @@ function startRun(config, runner, artifactRoot, autoTimestampFolder, useDashboar
     + (rampResult.info ? configRamp.describeInfo(rampResult.info) : "");
   const cmdArgs = isDocker
     ? ["compose", "-f", composeAbsPath, "exec", "-T",
-       runner.dockerService || "aiperf", (runner.pythonPath || "python"), "-m", "aiperf", "profile", ...launchArgs]
+       runner.dockerService || "aiperf", (runner.pythonPath || "python"), "-m", "aiperf", "profile",
+       ...toContainerArtifactArgs(launchArgs, path.resolve(ROOT, artifactRoot || "../artifacts"))]
     : ["-m", "aiperf", "profile", ...launchArgs];
 
   console.log(`[control-panel] 실행 시작 (${source}): ${runId}`);
@@ -1011,7 +1172,9 @@ function startRun(config, runner, artifactRoot, autoTimestampFolder, useDashboar
     lines: thinkTimeNote ? [thinkTimeNote] : [],
     status: "running",
     clients: new Set(),
-    displayCmd: [cmd, ...cmdArgs].join(" "),
+    // 화면에 보이는 명령어/로그에서 가릴 비밀값(API 키, 인증 헤더 값).
+    secretValues: security.collectSecretValues(launchArgs, config),
+    displayCmd: [cmd, ...security.maskArgs(cmdArgs)].join(" "),
     // 진행 상황 그래프(런 탭)가 "이 실행이 실제로 어떤 부하 프로파일로 도는지"를 알아야
     // 하는데, 그 사이 사용자가 설정 폼을 바꿨을 수도 있으니 실행 당시의 config 스냅샷을
     // 들고 있는다 (라이브 폼 상태를 참조하면 안 맞을 수 있음).
@@ -1054,6 +1217,12 @@ function startRun(config, runner, artifactRoot, autoTimestampFolder, useDashboar
     gpuTelemetryWatchTimer: null,
     lastGpuGpus: null,
     aiperfLogWatchTimer: null,
+    // 도커 모드 중단용 - 컨테이너 안 aiperf를 이 실행의 결과 폴더(컨테이너 경로)로 찾아 끈다.
+    dockerStop: isDocker ? {
+      composeFile: composeAbsPath,
+      service: runner.dockerService || "aiperf",
+      marker: extractArgValue(cmdArgs, "--output-artifact-dir") || "aiperf profile",
+    } : null,
   };
   runs.set(runId, run);
 
@@ -1201,8 +1370,7 @@ function spawnAttempt(run, cmd, cmdArgs, cwd, attempt) {
     }
 
     if (usePty) run.termBuffer += rawText;
-    run.lines.push(text);
-    if (run.lines.length > 20000) run.lines.shift();
+    pushCapped(run, "lines", "linesBytes", text);
     run.logBuffer += text;
     if (!run.flushTimer) {
       run.flushTimer = setTimeout(() => flushBuffers(run), FLUSH_INTERVAL_MS);
@@ -1218,19 +1386,20 @@ function spawnAttempt(run, cmd, cmdArgs, cwd, attempt) {
   // 폴링 방식 - resolveRequestFlowFile 참고), CSV가 없을 때 그 원시 기록만으로 같은
   // 포맷의 요약 CSV를 합성해서 남겨준다 - 분산 실행 결과 취합(result-merger.js)에 이미
   // 있던 로직을 로컬 노드 1개짜리로 그대로 재사용한 것뿐이라 새 알고리즘이 아니다.
-  function synthesizeCsvIfMissing(artifactDir) {
+  async function synthesizeCsvIfMissing(artifactDir) {
     if (!artifactDir) return;
     try {
       if (!fs.existsSync(artifactDir)) return;
       const hasCsv = fs.readdirSync(artifactDir).some((f) => f.toLowerCase().endsWith(".csv"));
       if (hasCsv) return;
-      const merged = resultMerger.mergeNodeResults([{ label: "local", dir: artifactDir }]);
+      const prefix = extractArgValue(cmdArgs, "--profile-export-prefix");
+      const merged = await resultMerger.mergeNodeResultsAsync([{ label: "local", dir: artifactDir, prefix }]);
       if (!merged.recordCount) return; // 요청이 하나도 안 끝났으면(예: 시작하자마자 중단) 합성할 데이터 자체가 없다
       fs.writeFileSync(path.join(artifactDir, "profile_export_aiperf.csv"), resultMerger.toCsvText(merged), "utf8");
     } catch { /* 합성 실패해도 실행 종료 처리는 계속 진행 - "저장"이 안 됐을 뿐 실행 자체엔 지장 없어야 한다 */ }
   }
 
-  const handleExit = (code) => {
+  const handleExit = async (code) => {
     if (retried) return; // 재시도로 죽인 이전 시도의 종료 이벤트 - 새 attempt가 이어받으므로 무시
     if (!reachedProfiling && attempt < MAX_STARTUP_RETRIES && logShowsZmqPortConflict(run.artifactDir, run.startedAt)) {
       retried = true;
@@ -1243,10 +1412,11 @@ function spawnAttempt(run, cmd, cmdArgs, cwd, attempt) {
       return;
     }
     flushBuffers(run); // 종료 시점에 아직 안 보낸 마지막 조각이 남아있지 않게 한다
-    run.status = code === 0 ? "success" : "failed";
+    // 사용자가 중단한 실행은 "stopped"로 구분한다(실패와 다름 - 지금까지의 결과를 저장한 정상 중단).
+    run.status = run.stopRequestedAt ? "stopped" : (code === 0 ? "success" : "failed");
     run.exitCode = code;
     run.endedAt = Date.now();
-    if (code !== 0) synthesizeCsvIfMissing(run.artifactDir);
+    if (code !== 0 || run.stopRequestedAt) await synthesizeCsvIfMissing(run.artifactDir);
     run.errorSummary = readErrorSummary(run.artifactDir);
     // 로그 패턴 진단 + 요청별 실제 오류(HTTP 코드/서버 응답)에서 뽑은 진단을 합친다 - 인증 실패(401) 같은 가장
     // 흔한 실패는 로그 텍스트에 특징적인 문구가 없어서 로그 패턴만으로는 아무 안내가 안 나왔다.
@@ -1309,7 +1479,8 @@ function startRemoteRun(node, args) {
     lines: [],
     status: "running",
     clients: new Set(),
-    displayCmd: `[${node.label || node.host}] ${remoteCommand}`,
+    displayCmd: `[${node.label || node.host}] ${[quoteForRemoteShell(remotePython), "-m", "aiperf", "profile", ...security.maskArgs(args).map(quoteForRemoteShell)].join(" ")}`,
+    secretValues: security.collectSecretValues(args, null),
     config: null,
     startedAt: Date.now(),
     profilingStartedAt: null,
@@ -1330,6 +1501,7 @@ function startRemoteRun(node, args) {
     gpuTelemetryWatchTimer: null,
     lastGpuGpus: null,
     isRemote: true,
+    remoteNode: node, // 중단 시 원격에서 이 실행의 프로세스를 찾아 끄는 데 쓴다(stopRun)
     nodeId: node.id,
     nodeLabel: node.label || node.host,
   };
@@ -1339,10 +1511,27 @@ function startRemoteRun(node, args) {
 }
 
 // ---- command syntax validation ----
-// aiperf에는 별도 --dry-run/--validate 플래그가 없어서, 실제 CLI를 잠깐 띄워보고
-// 짧은 시간 안에 죽는지를 본다. 인자 파싱 오류는 실제 요청을 보내기 훨씬 전(수 ms~수백 ms)에
-// 나므로, 타임아웃 안에 살아있으면 "문법은 통과했고 그 이상은 진행 안 함"으로 간주해 즉시 kill한다.
-const VALIDATE_TIMEOUT_MS = 2500;
+// aiperf에는 --dry-run이 없다. 예전에는 실제 CLI를 띄우고 2.5초 안에 안 죽으면 "통과"로 보고 kill했는데,
+// (1) 그 사이 실제 추론 요청이 나갈 수 있고 (2) 느린 PC에서 파싱이 2.5초를 넘기면 오류를 통과로 오판했다.
+// 이제는 aiperf profile 명령의 설정 해석/검증(resolve_config + build_benchmark_plan)까지만 실행하고,
+// 벤치마크 실행부(aiperf.cli_runner.run_benchmark)를 no-op으로 바꿔치기해서 요청을 절대 보내지 않는다.
+// 통과 판정은 "no-op에 도달했다는 표식 출력 + 종료코드 0"일 때만이며, 타임아웃은 실패로 처리한다.
+const VALIDATE_TIMEOUT_MS = 60000;
+const VALIDATE_OK_MARKER = "__AIPERF_CP_VALIDATE_OK__";
+const VALIDATE_PY = [
+  "import sys",
+  "try:",
+  "    import aiperf.cli_runner as _r",
+  "except Exception as e:",
+  "    print('__AIPERF_CP_VALIDATE_UNSUPPORTED__ ' + repr(e)); sys.exit(3)",
+  "def _noop(*a, **k):",
+  "    print('" + "__AIPERF_CP_VALIDATE_OK__" + "', flush=True)",
+  "_r.run_benchmark = _noop",
+  "from aiperf.cli import app",
+  "sys.argv = ['aiperf', 'profile'] + sys.argv[1:]",
+  "app()",
+].join("\n");
+
 
 // primary CLI flag(--input-file) <-> pydantic 필드명(input_file) 매핑
 const FLAG_BY_SNAKE_NAME = new Map();
@@ -1412,13 +1601,15 @@ function parsePydanticErrors(rawText) {
   });
 }
 
+let validateCounter = 0;
 function validateCommand(config, runner) {
   return new Promise((resolve) => {
     const isDocker = runner.mode === "docker";
     // 검증은 실제로 dataset/tokenizer 준비까지는 진행되므로, 사용자가 지정한 진짜
     // --output-artifact-dir을 그대로 쓰면 매 검증마다 결과 폴더에 흔적이 남는다.
     // 격리된 임시 경로로 덮어써서 실제 아티팩트 폴더를 건드리지 않는다.
-    const validateArtifactDir = isDocker ? "/tmp/aiperf-control-panel-validate" : path.join(os.tmpdir(), "aiperf-control-panel-validate");
+    const validateSeq = `${process.pid}_${++validateCounter}`; // 동시에 여러 검증이 돌아도 서로의 임시 폴더를 지우지 않게
+    const validateArtifactDir = isDocker ? `/tmp/aiperf-control-panel-validate-${validateSeq}` : path.join(os.tmpdir(), `aiperf-control-panel-validate-${validateSeq}`);
     // buildArgs가 (모델 이름에 콜론이 있을 때) --output-artifact-dir을 스스로 채워 넣을 수
     // 있으므로, config 자체에 덮어써서 넘겨야 한다 - buildArgs 호출 뒤에 원본 배열에
     // 같은 플래그를 또 append하면 aiperf CLI가 "specified multiple times" 오류를 낸다.
@@ -1440,12 +1631,12 @@ function validateCommand(config, runner) {
         throw e;
       }
     }
-    const composeAbsPath = path.resolve(ROOT, runner.dockerComposeFile || "../docker-compose.yml");
+    const composeAbsPath = path.resolve(ROOT, runner.dockerComposeFile || DEFAULT_DOCKER_COMPOSE_FILE);
     const cmd = isDocker ? "docker" : (runner.pythonPath || "python");
     const cmdArgs = isDocker
       ? ["compose", "-f", composeAbsPath, "exec", "-T", runner.dockerService || "aiperf",
-         (runner.pythonPath || "python"), "-m", "aiperf", "profile", ...args]
-      : ["-m", "aiperf", "profile", ...args];
+         (runner.pythonPath || "python"), "-c", VALIDATE_PY, ...args]
+      : ["-c", VALIDATE_PY, ...args];
 
     let output = "";
     let settled = false;
@@ -1474,7 +1665,15 @@ function validateCommand(config, runner) {
     proc.stdout.on("data", (d) => (output += d));
     proc.stderr.on("data", (d) => (output += d));
     proc.on("close", (code) => {
-      const trimmed = output.trim().slice(-4000);
+      const reachedRun = output.includes(VALIDATE_OK_MARKER);
+      if (code === 0 && reachedRun) {
+        return finish({ valid: true, earlyExit: false, exitCode: 0, message: "문법 검증 통과 — 설정 해석까지만 확인했고 추론 요청은 보내지 않았습니다." });
+      }
+      const trimmed = output.split(VALIDATE_OK_MARKER).join("").trim().slice(-4000);
+      if (/__AIPERF_CP_VALIDATE_UNSUPPORTED__/.test(trimmed)) {
+        return finish({ valid: false, earlyExit: true, exitCode: code,
+          message: "설치된 aiperf가 이 제어판의 검증 방식(aiperf 0.14의 cli_runner)을 지원하지 않습니다. 번들 aiperf 버전을 확인하세요.\n" + trimmed });
+      }
       finish({
         valid: false,
         earlyExit: true,
@@ -1490,7 +1689,8 @@ function validateCommand(config, runner) {
       settled = true;
       try { proc.kill(); } catch {}
       cleanupLocalTempDir();
-      resolve({ valid: true, earlyExit: false, message: "문법 검증 통과 — 실제 요청을 보내기 전에 안전하게 중단했습니다." });
+      resolve({ valid: false, earlyExit: false, timedOut: true,
+        message: `문법 검증이 ${Math.round(VALIDATE_TIMEOUT_MS / 1000)}초 안에 끝나지 않았습니다 - 통과로 보지 않습니다. (토크나이저/데이터셋 준비가 오래 걸리는 설정이면 1회 테스트로 확인하세요.)` });
     }, VALIDATE_TIMEOUT_MS);
   });
 }
@@ -1559,7 +1759,7 @@ function runSmokeTestOnce(config, runner, logDirSetting, argsOverride) {
       };
       args = buildArgs(schema, smokeConfig);
     }
-    const composeAbsPath = path.resolve(ROOT, runner.dockerComposeFile || "../docker-compose.yml");
+    const composeAbsPath = path.resolve(ROOT, runner.dockerComposeFile || DEFAULT_DOCKER_COMPOSE_FILE);
     const cmd = isDocker ? "docker" : (runner.pythonPath || "python");
 
     // 이전 실행 흔적이 남아 있으면 이번 실행 결과와 섞여 헷갈리니, 시작 전에만 지운다.
@@ -2000,6 +2200,25 @@ async function envCheck(settings) {
 }
 
 // ---- results parsing ----
+// RFC4180 한 줄 분리: "a,b" 같이 따옴표로 감싼 값 안의 쉼표는 구분자가 아니다.
+function splitCsvLine(line) {
+  const out = [];
+  let cur = "";
+  let q = false;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (q) {
+      if (c === '"') {
+        if (line[i + 1] === '"') { cur += '"'; i++; } else q = false;
+      } else cur += c;
+    } else if (c === '"') q = true;
+    else if (c === ",") { out.push(cur); cur = ""; }
+    else cur += c;
+  }
+  out.push(cur);
+  return out;
+}
+
 function parseSummaryCsv(csvText) {
   // aiperf's *_aiperf.csv has two tables separated by a blank line:
   // per-metric stats, then a flat "Metric,Value" summary table.
@@ -2007,8 +2226,8 @@ function parseSummaryCsv(csvText) {
   const parseTable = (block) => {
     const lines = block.trim().split(/\r?\n/);
     if (lines.length < 2) return { header: [], rows: [] };
-    const header = lines[0].split(",");
-    const rows = lines.slice(1).map((l) => l.split(","));
+    const header = splitCsvLine(lines[0]);
+    const rows = lines.slice(1).map(splitCsvLine);
     return { header, rows };
   };
   return {
@@ -2211,13 +2430,36 @@ function sendJson(res, code, obj) {
   res.end(body);
 }
 
-function readJsonBody(req) {
+// 본문이 상한을 넘으면 413으로 끊는다 - 상한 없이 문자열에 계속 이어붙이면 큰 요청 하나로 서버 메모리가 바닥난다.
+function readJsonBody(req, maxBytes = MAX_JSON_BODY_BYTES) {
   return new Promise((resolve, reject) => {
-    let data = "";
-    req.on("data", (c) => (data += c));
+    const declared = Number(req.headers["content-length"]);
+    if (Number.isFinite(declared) && declared > maxBytes) {
+      const err = new Error(`요청 본문이 너무 큽니다(최대 ${Math.round(maxBytes / 1024 / 1024)}MB).`);
+      err.statusCode = 413;
+      req.resume();
+      return reject(err);
+    }
+    const chunks = [];
+    let size = 0;
+    let aborted = false;
+    req.on("data", (c) => {
+      if (aborted) return;
+      size += c.length;
+      if (size > maxBytes) {
+        aborted = true;
+        const err = new Error(`요청 본문이 너무 큽니다(최대 ${Math.round(maxBytes / 1024 / 1024)}MB).`);
+        err.statusCode = 413;
+        reject(err);
+        return;
+      }
+      chunks.push(c);
+    });
     req.on("end", () => {
+      if (aborted) return;
+      const data = Buffer.concat(chunks).toString("utf8");
       if (!data) return resolve({});
-      try { resolve(JSON.parse(data)); } catch (e) { reject(e); }
+      try { resolve(JSON.parse(data)); } catch (e) { e.statusCode = 400; reject(e); }
     });
     req.on("error", reject);
   });
@@ -2227,8 +2469,9 @@ const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; cha
 
 function serveStatic(req, res, urlPath) {
   const rel = urlPath === "/" ? "/index.html" : urlPath;
-  const filePath = path.join(PUBLIC_DIR, rel);
-  if (!filePath.startsWith(PUBLIC_DIR)) return sendJson(res, 403, { error: "forbidden" });
+  // startsWith(PUBLIC_DIR)는 "public2" 같은 형제 폴더를 통과시킨다 - 실제 경로 기준으로 판정한다.
+  const filePath = security.resolveInside(PUBLIC_DIR, "." + rel, { allowRoot: false });
+  if (!filePath) return sendJson(res, 403, { error: "forbidden" });
   fs.readFile(filePath, (err, buf) => {
     if (err) return sendJson(res, 404, { error: "not found" });
     const ext = path.extname(filePath);
@@ -2238,8 +2481,25 @@ function serveStatic(req, res, urlPath) {
 }
 
 const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url, `http://${req.headers.host}`);
+  let url;
+  try { url = new URL(req.url, "http://localhost"); } catch { return sendJson(res, 400, { error: "bad url" }); }
   const p = url.pathname;
+
+  // 접근 제어 - 루프백 사용자는 그대로, 원격은 토큰·역할 검사(security.js).
+  const who = accessControl.classify(req, url);
+  const denied = accessControl.authorize(req, url, who);
+  if (denied) return sendJson(res, denied.status, { error: denied.error });
+  // 원격 사용자가 ?access_token=... 링크로 처음 들어오면 HttpOnly 쿠키로 바꿔 주고 주소창에서 토큰을 지운다
+  // (EventSource/일반 fetch는 헤더를 못 붙여도 쿠키는 자동으로 실린다).
+  if (who.viaQuery && req.method === "GET") {
+    url.searchParams.delete("access_token");
+    res.writeHead(302, {
+      "Set-Cookie": `${accessControl.AUTH_COOKIE}=${encodeURIComponent(who.token)}; HttpOnly; SameSite=Strict; Path=/`,
+      Location: url.pathname + (url.search || ""),
+    });
+    return res.end();
+  }
+  req.accessRole = who;
 
   try {
     if (req.method === "GET" && p === "/api/schema") {
@@ -2267,15 +2527,19 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (req.method === "GET" && p === "/api/settings") {
-      return sendJson(res, 200, loadSettings());
+      return sendJson(res, 200, publicSettings(loadSettings()));
     }
 
     if (req.method === "POST" && p === "/api/settings") {
       const body = await readJsonBody(req);
       const current = loadSettings();
-      const merged = { ...current, ...body, runner: { ...current.runner, ...(body.runner || {}) } };
+      // 설정 화면이 다루는 필드만 받는다 - a2aAgents/remoteNodes 등은 각자의 API로만 바꾼다
+      // (여기로 통째로 덮어쓰면 마스킹된 API 키가 실제 값을 덮어쓰거나 등록 목록이 사라질 수 있다).
+      const allowed = {};
+      for (const key of SETTINGS_WRITABLE_KEYS) if (body[key] !== undefined) allowed[key] = body[key];
+      const merged = { ...current, ...allowed, runner: { ...current.runner, ...(body.runner || {}) } };
       saveSettings(merged);
-      return sendJson(res, 200, merged);
+      return sendJson(res, 200, publicSettings(merged));
     }
 
     // ── 부하발생기 관리 (원격 윈도우 머신 등록/헬스체크/오프라인 번들 배포) ────────────
@@ -2301,7 +2565,8 @@ const server = http.createServer(async (req, res) => {
         let lastRunCsvFile = null;
         if (!running && s.lastRunId && s.lastRunDir) {
           try {
-            const absDir = path.resolve(artifactRootAbs, s.lastRunDir);
+            const absDir = security.resolveInside(artifactRootAbs, String(s.lastRunDir), { allowRoot: false });
+            if (!absDir) throw new Error("outside");
             const entries = fs.readdirSync(absDir, { withFileTypes: true });
             const csv = entries.find((e) => e.isFile() && e.name.toLowerCase().endsWith(".csv") && !e.name.includes("timeslices"));
             if (csv) lastRunCsvFile = csv.name;
@@ -2502,7 +2767,7 @@ const server = http.createServer(async (req, res) => {
     // a2a-proxy.js 위쪽 큰 주석에 배경 설명 - SendMessage+GetTask 폴링을 aiperf 대신
     // 여기서 처리해서, aiperf에게는 평범한 "요청 1개 -> 응답 1개" 엔드포인트로 보이게 한다.
     if (req.method === "GET" && p === "/api/a2a-agents") {
-      return sendJson(res, 200, loadSettings().a2aAgents || []);
+      return sendJson(res, 200, (loadSettings().a2aAgents || []).map(publicA2aAgent));
     }
 
     if (req.method === "POST" && p === "/api/a2a-agents") {
@@ -2553,7 +2818,7 @@ const server = http.createServer(async (req, res) => {
       };
       settings.a2aAgents = [...(settings.a2aAgents || []), agent];
       saveSettings(settings);
-      return sendJson(res, 200, agent);
+      return sendJson(res, 200, publicA2aAgent(agent));
     }
 
     if (req.method === "PUT" && /^\/api\/a2a-agents\/[\w-]+$/.test(p)) {
@@ -2571,9 +2836,10 @@ const server = http.createServer(async (req, res) => {
         "statusPath", "doneStatusValues", "failedStatusValues", "answerPath", "messageRole",
         "pollIntervalMs", "timeoutMs", "retryIntervalMs", "maxRetries", "requestScript"];
       for (const f of fields) if (body[f] !== undefined) agent[f] = body[f];
-      if (typeof body.apiKey === "string") agent.apiKey = body.apiKey;
+      // 화면에는 가린 값(********)만 내려가므로, 그 값이 그대로 돌아오면 저장된 키를 유지한다.
+      if (typeof body.apiKey === "string" && body.apiKey !== security.SECRET_MASK) agent.apiKey = body.apiKey;
       saveSettings(settings);
-      return sendJson(res, 200, agent);
+      return sendJson(res, 200, publicA2aAgent(agent));
     }
 
     if (req.method === "DELETE" && /^\/api\/a2a-agents\/[\w-]+$/.test(p)) {
@@ -2593,8 +2859,13 @@ const server = http.createServer(async (req, res) => {
     // 버튼과 같은 목적이다.
     if (req.method === "POST" && p === "/api/a2a-test") {
       const body = await readJsonBody(req);
-      const agent = body.agent && typeof body.agent === "object" ? body.agent : {};
+      const agent = body.agent && typeof body.agent === "object" ? { ...body.agent } : {};
       if (!agent.url) return sendJson(res, 400, { error: "agent.url이 필요합니다" });
+      // 저장된 에이전트를 고쳐 보는 중이면 API 키 입력란에는 가린 값만 있다 - 저장된 실제 키로 바꿔 쓴다.
+      if (agent.apiKey === security.SECRET_MASK) {
+        const saved = (loadSettings().a2aAgents || []).find((a) => a.id === body.agentId);
+        agent.apiKey = saved ? saved.apiKey : "";
+      }
       // requestScript가 ctx.requestBody를 참조하는 경우(예: aiperf의 --extra-inputs로
       // 덧붙는 필드를 읽어서 첨부파일 경로를 고르는 스크립트), 실제 부하테스트 전에 그
       // 경로까지 여기서 미리 확인할 수 있게 테스트 화면에서 임의의 JSON 본문을 같이
@@ -2605,9 +2876,9 @@ const server = http.createServer(async (req, res) => {
       const steps = [];
       try {
         const result = await a2aProxy.sendMessageAndPoll(agent, body.text || "테스트 메시지입니다.", {
-          onStep: (step) => steps.push(step),
+          onStep: (step) => steps.push(maskA2aStep(step, [agent.apiKey])),
           requestBody: body.requestBody || null,
-          rootDir: ROOT,
+          attachmentDir: resolveA2aAttachmentDir(),
         });
         return sendJson(res, 200, { ok: true, steps, taskId: result.taskId, pollCount: result.pollCount, answer: result.answer });
       } catch (e) {
@@ -2627,6 +2898,10 @@ const server = http.createServer(async (req, res) => {
       const body = await readJsonBody(req);
       const agentCardUrl = body.agentCardUrl;
       if (!agentCardUrl) return sendJson(res, 400, { error: "agentCardUrl이 없습니다." });
+      if (body.apiKey === security.SECRET_MASK) {
+        const saved = (loadSettings().a2aAgents || []).find((x) => x.id === body.agentId);
+        body.apiKey = saved ? saved.apiKey : "";
+      }
       try {
         const cardRes = await fetch(agentCardUrl, {
           headers: body.apiKey ? { "X-API-Key": body.apiKey } : {},
@@ -2661,7 +2936,7 @@ const server = http.createServer(async (req, res) => {
         // body(aiperf가 이 프록시로 보낸 요청 전체 - --extra-inputs로 덧붙은 필드 등 포함)를
         // requestScript가 ctx.requestBody로 읽을 수 있게 그대로 넘긴다. requestScript가
         // 없는 기존 에이전트는 이 값을 아무도 안 읽으므로 동작에 영향이 없다.
-        const result = await a2aProxy.sendMessageAndPoll(agent, text, { requestBody: body, rootDir: ROOT });
+        const result = await a2aProxy.sendMessageAndPoll(agent, text, { requestBody: body, attachmentDir: resolveA2aAttachmentDir() });
         return sendJson(res, 200, {
           id: `a2a-${result.taskId}`,
           object: "chat.completion",
@@ -2753,7 +3028,7 @@ const server = http.createServer(async (req, res) => {
     // aiperf YAML 설정 초안을 만들어준다. 순수 계산이라 상태를 안 건드리므로 실패해도 400으로
     // 조용히 돌려주면 된다 (다른 라우트들의 에러 응답 관례를 따름).
     if (req.method === "POST" && p === "/api/analyze-recording") {
-      const body = await readJsonBody(req);
+      const body = await readJsonBody(req, MAX_RECORDING_BODY_BYTES);
       try {
         // gpt-4o처럼 실제 HF 저장소 이름과 모델명이 다른 경우, 이미 tokenizerMap에
         // 등록해 둔 매핑(server.js 상단 defaults.tokenizerMap)을 그대로 재사용해서
@@ -2778,7 +3053,7 @@ const server = http.createServer(async (req, res) => {
     // 이 경로를 state.config["config"]에 넣으면, 이미 존재하는 --config/-f 플래그(options-schema.json)
     // 를 통해 기존 실행 파이프라인이 그대로 --config <경로>를 붙여 실행한다 - 별도 배관 불필요.
     if (req.method === "POST" && p === "/api/save-recorded-config") {
-      const body = await readJsonBody(req);
+      const body = await readJsonBody(req, MAX_RECORDING_BODY_BYTES);
       const yamlText = body.yaml;
       if (!yamlText || typeof yamlText !== "string" || !yamlText.trim()) {
         return sendJson(res, 400, { error: "yaml 내용이 비어 있습니다." });
@@ -3146,7 +3421,15 @@ const server = http.createServer(async (req, res) => {
       const body = await readJsonBody(req);
       const settings = loadSettings();
       const cmd = buildCommandPreview(schema, body.config || {}, resolveRunner(settings), resolveArtifactRoot(settings), !!body.autoTimestampFolder);
-      return sendJson(res, 200, { command: cmd.join(" "), argv: cmd });
+      // 공백/따옴표가 든 인자는 따옴표로 감싼다 - 사용자가 이 텍스트를 고쳐 실행하면(commandOverride)
+      // tokenizeCurl로 다시 나누는데, 감싸지 않으면 "X-Test: a, b" 같은 값이 여러 토큰으로 쪼개졌다.
+      const quote = (a) => {
+        const s = String(a);
+        if (s !== "" && !/[\s"'\\`$^]/.test(s)) return s;
+        if (!s.includes("'")) return `'${s}'`;
+        return `"${s.replace(/(["\\$`])/g, "\\$1")}"`;
+      };
+      return sendJson(res, 200, { command: cmd.map(quote).join(" "), argv: cmd });
     }
 
     if (req.method === "POST" && p === "/api/run") {
@@ -3174,16 +3457,21 @@ const server = http.createServer(async (req, res) => {
       if (body.rerunFromDir) {
         const settingsForRerun = loadSettings();
         const artifactRootAbs = path.resolve(ROOT, resolveArtifactRoot(settingsForRerun));
-        const snapshotDir = path.resolve(artifactRootAbs, body.rerunFromDir);
-        if (!snapshotDir.startsWith(artifactRootAbs)) return sendJson(res, 403, { error: "forbidden" });
-        const snapshotPath = path.join(snapshotDir, RUN_CONFIG_SNAPSHOT_FILE);
-        if (!fs.existsSync(snapshotPath)) {
+        const snapshotDir = security.resolveInside(artifactRootAbs, String(body.rerunFromDir), { allowRoot: false });
+        if (!snapshotDir) return sendJson(res, 403, { error: "forbidden" });
+        const snapshotText = security.readFileInside(artifactRootAbs, path.join(snapshotDir, RUN_CONFIG_SNAPSHOT_FILE));
+        if (snapshotText == null) {
           return sendJson(res, 404, { error: "이 실행에는 재실행용 설정 스냅샷이 없습니다(이 기능이 추가되기 전에 실행됨)." });
         }
         try {
-          const snapshot = JSON.parse(fs.readFileSync(snapshotPath, "utf8"));
-          config = snapshot.config || {};
-          argsOverride = freshenOutputArtifactDir(snapshot.args || []);
+          const snapshot = JSON.parse(snapshotText);
+          // 스냅샷의 비밀값 참조(secret-ref:...)를 이 PC의 자격증명 저장소에서 실제 값으로 되돌린다.
+          const restored = credentialStore.fromRefs(snapshot.args || [], snapshot.config || {});
+          if (restored.missing.length) {
+            return sendJson(res, 400, { error: "이 실행에 쓰인 인증 정보(API 키/인증 헤더)를 이 PC의 자격증명 저장소에서 찾지 못했습니다. 다른 PC에서 만든 결과이거나 data/credentials.json이 지워졌습니다 - 위저드에서 인증 정보를 다시 넣고 실행하세요." });
+          }
+          config = restored.config;
+          argsOverride = freshenOutputArtifactDir(restored.args);
         } catch (e) {
           return sendJson(res, 500, { error: `설정 스냅샷을 읽는 중 오류: ${e.message}` });
         }
@@ -3237,19 +3525,32 @@ const server = http.createServer(async (req, res) => {
         "Cache-Control": "no-cache",
         Connection: "keep-alive",
       });
-      res.write(`event: init\ndata: ${JSON.stringify({ command: run.displayCmd, status: run.status, backlog: run.lines.join(""), config: run.config, artifactDir: run.artifactDir, startedAt: run.startedAt, profilingStartedAt: run.profilingStartedAt, endedAt: run.endedAt, diagnosis: run.diagnosis, errorSummary: run.errorSummary || [], usePty: run.usePty, termBacklog: run.usePty ? run.termLines.join("") + run.termBuffer : "", multiRunTotal: run.multiRunTotal || null, multiRunCurrent: run.multiRunCurrent || null, multiRunCurrentValue: run.multiRunCurrentValue || null, gpuLatest: run.lastGpuGpus || null })}\n\n`);
+      res.write(`event: init\ndata: ${JSON.stringify({ command: run.displayCmd, status: run.status, backlog: security.maskText(run.lines.join(""), run.secretValues), config: security.maskConfig(run.config), artifactDir: run.artifactDir, startedAt: run.startedAt, profilingStartedAt: run.profilingStartedAt, endedAt: run.endedAt, diagnosis: run.diagnosis, errorSummary: run.errorSummary || [], usePty: run.usePty, termBacklog: run.usePty ? run.termLines.join("") + security.maskText(run.termBuffer, run.secretValues) : "", stopRequestedAt: run.stopRequestedAt || null, multiRunTotal: run.multiRunTotal || null, multiRunCurrent: run.multiRunCurrent || null, multiRunCurrentValue: run.multiRunCurrentValue || null, gpuLatest: run.lastGpuGpus || null })}\n\n`);
       run.clients.add(res);
       req.on("close", () => run.clients.delete(res));
       if (run.status !== "running") res.end();
       return;
     }
 
+    // 실행 상태 + 중단 확인 결과(살아남은 프로세스 등) 조회.
+    if (req.method === "GET" && /^\/api\/run\/[\w-]+\/status$/.test(p)) {
+      const run = runs.get(p.split("/")[3]);
+      if (!run) return sendJson(res, 404, { error: "unknown run" });
+      const pid = run.proc && run.proc.pid;
+      return sendJson(res, 200, {
+        status: run.status, exitCode: run.exitCode, startedAt: run.startedAt, endedAt: run.endedAt,
+        stopRequestedAt: run.stopRequestedAt || null, stopResult: run.stopResult || null,
+        mainProcessAlive: pid ? processTree.isAlive(pid) : false,
+      });
+    }
+
     if (req.method === "POST" && /^\/api\/run\/[\w-]+\/stop$/.test(p)) {
       const runId = p.split("/")[3];
       const run = runs.get(runId);
       if (!run) return sendJson(res, 404, { error: "unknown run" });
-      stopRun(run);
-      return sendJson(res, 200, { ok: true });
+      if (run.status !== "running") return sendJson(res, 200, { ok: true, alreadyEnded: true, status: run.status, stopResult: run.stopResult || null });
+      const stopResult = await stopRun(run);
+      return sendJson(res, 200, { ok: stopResult.exited, stopResult });
     }
 
     // ── 분산 실행 (여러 부하발생기에 나눠서 동시 실행) ──────────────────────────────
@@ -3282,9 +3583,12 @@ const server = http.createServer(async (req, res) => {
       const firstModel = String(baseConfig["model-names"] || "run").split(/[,\n]/)[0].trim();
       const safeModel = firstModel.replace(/[<>:"|?*]/g, "-");
       const total = plan.reduce((s, e) => s + (Number(e.concurrency) || 0), 0);
-      const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\..+/, "").replace("T", "_");
-      const folderName = `${safeModel}-distributed-${targetKey === "concurrency" ? "concurrency" : "rate"}${total}_${stamp}`;
-      const parentArtifactDir = path.join(artifactRootAbs, folderName);
+      // 같은 초에 같은 설정으로 두 번 시작해도 겹치지 않게 예약한다(reserveUniqueDir).
+      const parentArtifactDir = reserveUniqueDir(path.join(artifactRootAbs,
+        `${safeModel}-distributed-${targetKey === "concurrency" ? "concurrency" : "rate"}${total}_${timestampNow()}`));
+      const folderName = path.basename(parentArtifactDir);
+      // 사용자 지정 --profile-export-prefix - 노드 기록 파일 이름(<prefix>.jsonl)을 찾을 때 쓴다.
+      const exportPrefix = baseConfig["profile-export-prefix"] ? String(baseConfig["profile-export-prefix"]) : null;
       try {
         fs.mkdirSync(parentArtifactDir, { recursive: true });
       } catch (e) {
@@ -3301,7 +3605,7 @@ const server = http.createServer(async (req, res) => {
             cfg["output-artifact-dir"] = localDir;
             const args = buildArgs(schema, cfg, artifactRootAbs, false);
             const run = startRun(cfg, runner, artifactRootAbs, false, false, null, args, null, "distributed");
-            nodeRuns.push({ nodeId: "local", runId: run.id, label: "로컬", isLocal: true, localDir });
+            nodeRuns.push({ nodeId: "local", runId: run.id, label: "로컬", isLocal: true, localDir, prefix: exportPrefix });
           } else {
             // 원격 노드의 아티팩트는 그 노드 자신의 디스크에 남는다 - remoteDir\artifacts 밑에
             // 이 분산 실행과 같은 폴더 이름으로 노드별 하위 폴더를 둬서, 4단계(결과 취합)에서
@@ -3313,11 +3617,23 @@ const server = http.createServer(async (req, res) => {
             const args = buildArgs(schema, cfg, null, false);
             const run = startRemoteRun(node, args);
             const localDir = path.join(parentArtifactDir, `node_${shortId}`);
-            nodeRuns.push({ nodeId: node.id, runId: run.id, label: node.label || node.host, isLocal: false, localDir, remoteDir: remoteOutDir });
+            nodeRuns.push({ nodeId: node.id, runId: run.id, label: node.label || node.host, isLocal: false, localDir, remoteDir: remoteOutDir, prefix: exportPrefix });
           }
         }
       } catch (e) {
-        return sendJson(res, 500, { error: `실행 시작 중 오류: ${e.message}` });
+        // 일부 노드만 시작된 채로 두면 그 노드들은 아무도 안 보는 부하를 계속 보낸다 - 이미 시작한 로컬·원격
+        // 실행을 모두 중단하고, 실제로 멈췄는지까지 확인해 응답에 담는다.
+        const cleanup = await Promise.all(nodeRuns.map(async (nr) => {
+          const r = runs.get(nr.runId);
+          if (!r) return { label: nr.label, exited: true };
+          const stop = await stopRun(r);
+          return { label: nr.label, exited: stop.exited, alive: stop.alive, remote: stop.remote };
+        }));
+        const notStopped = cleanup.filter((c) => !c.exited);
+        return sendJson(res, 500, {
+          error: `실행 시작 중 오류: ${e.message} - 이미 시작한 노드 ${nodeRuns.length}개를 중단했습니다${notStopped.length ? ` (확인되지 않은 노드: ${notStopped.map((c) => c.label).join(", ")})` : ""}.`,
+          cleanup,
+        });
       }
 
       const distId = crypto.randomUUID();
@@ -3333,7 +3649,7 @@ const server = http.createServer(async (req, res) => {
         const run = runs.get(nr.runId);
         return { ...nr, status: run ? run.status : "unknown", exitCode: run ? run.exitCode : null };
       });
-      const terminal = ["success", "failed", "error"];
+      const terminal = ["success", "failed", "error", "stopped"];
       const allDone = nodeStatuses.every((n) => terminal.includes(n.status));
       return sendJson(res, 200, { distId, parentArtifactDir: dist.parentArtifactDir, nodeRuns: nodeStatuses, allDone });
     }
@@ -3350,7 +3666,7 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, { ok: true, alreadyFinalized: true, parentArtifactDir: dist.parentArtifactDir });
       }
 
-      const terminal = ["success", "failed", "error"];
+      const terminal = ["success", "failed", "error", "stopped"];
       const stillRunning = dist.nodeRuns.some((nr) => {
         const r = runs.get(nr.runId);
         return r && !terminal.includes(r.status);
@@ -3367,17 +3683,23 @@ const server = http.createServer(async (req, res) => {
         if (!result.ok) fetchErrors.push(`${nr.label}: ${result.error}`);
       }
 
-      const nodeDirsForMerge = dist.nodeRuns
-        .filter((nr) => { try { return fs.existsSync(path.join(nr.localDir, "profile_export.jsonl")); } catch { return false; } })
-        .map((nr) => ({ label: nr.label, dir: nr.localDir }));
-
-      if (nodeDirsForMerge.length === 0) {
-        return sendJson(res, 500, { error: `취합할 결과가 하나도 없습니다. ${fetchErrors.join("; ")}` });
-      }
+      // 모든 노드를 넘긴다 - 기록이 없거나 실패한 노드도 결과(요약 표·메타)에 "빠짐"으로 남긴다.
+      const nodeDirsForMerge = dist.nodeRuns.map((nr) => {
+        const r = runs.get(nr.runId);
+        const fetchError = fetchErrors.find((f) => f.startsWith(`${nr.label}:`));
+        return {
+          label: nr.label, dir: nr.localDir, prefix: nr.prefix || null,
+          status: r ? r.status : "unknown",
+          error: fetchError ? fetchError.slice(nr.label.length + 1).trim() : null,
+        };
+      });
 
       let merged;
       try {
-        merged = resultMerger.mergeNodeResults(nodeDirsForMerge);
+        merged = await resultMerger.mergeNodeResultsAsync(nodeDirsForMerge);
+        if (!merged.recordCount) {
+          return sendJson(res, 500, { error: `취합할 결과가 하나도 없습니다. ${fetchErrors.join("; ")}`, nodes: merged.nodes });
+        }
       } catch (e) {
         return sendJson(res, 500, { error: `결과 취합 중 오류: ${e.message}` });
       }
@@ -3387,9 +3709,15 @@ const server = http.createServer(async (req, res) => {
         fs.writeFileSync(
           path.join(dist.parentArtifactDir, "distributed_run_meta.json"),
           JSON.stringify({
-            nodeRuns: dist.nodeRuns.map((nr) => ({ nodeId: nr.nodeId, label: nr.label, isLocal: nr.isLocal, dir: nr.localDir })),
+            nodeRuns: dist.nodeRuns.map((nr, i) => ({
+              nodeId: nr.nodeId, label: nr.label, isLocal: nr.isLocal, dir: nr.localDir,
+              status: merged.nodes[i].status, included: merged.nodes[i].included,
+              recordCount: merged.nodes[i].recordCount, error: merged.nodes[i].error,
+            })),
             mergedRecordCount: merged.recordCount,
             nodeCount: merged.nodeCount,
+            includedNodeCount: merged.includedNodeCount,
+            partial: merged.partial,
             createdAt: dist.createdAt,
             finalizedAt: Date.now(),
           }, null, 2),
@@ -3400,11 +3728,15 @@ const server = http.createServer(async (req, res) => {
       }
 
       dist.finalized = true;
+      dist.finalizedAt = Date.now();
       return sendJson(res, 200, {
         ok: true,
         parentArtifactDir: dist.parentArtifactDir,
         recordCount: merged.recordCount,
         nodeCount: merged.nodeCount,
+        includedNodeCount: merged.includedNodeCount,
+        partial: merged.partial,
+        nodes: merged.nodes,
         warnings: fetchErrors.length ? fetchErrors : undefined,
       });
     }
@@ -3446,8 +3778,8 @@ const server = http.createServer(async (req, res) => {
       let freedBytes = 0;
       const deleted = [];
       for (const r of runs) {
-        const runDir = path.join(abs, r.dir);
-        if (!runDir.startsWith(abs) || runDir === abs) continue; // 안전장치 - 아티팩트 루트 자체는 절대 안 지움
+        const runDir = security.resolveInside(abs, r.dir, { allowRoot: false });
+        if (!runDir) continue; // 안전장치 - 아티팩트 루트 자체와 루트 밖(링크 포함)은 절대 안 지움
         try {
           freedBytes += dirSizeBytes(runDir, 6);
           fs.rmSync(runDir, { recursive: true, force: true });
@@ -3485,8 +3817,8 @@ const server = http.createServer(async (req, res) => {
       const failed = [];
       for (const relDir of dirs) {
         if (typeof relDir !== "string" || !relDir) { failed.push(relDir); continue; }
-        const runDir = path.resolve(abs, relDir);
-        if (!runDir.startsWith(abs) || runDir === abs) { failed.push(relDir); continue; }
+        const runDir = security.resolveInside(abs, relDir, { allowRoot: false });
+        if (!runDir) { failed.push(relDir); continue; }
         try {
           freedBytes += dirSizeBytes(runDir, 6);
           fs.rmSync(runDir, { recursive: true, force: true });
@@ -3506,12 +3838,14 @@ const server = http.createServer(async (req, res) => {
       const dir = url.searchParams.get("dir") || "";
       if (!dir) return sendJson(res, 400, { error: "dir이 필요합니다." });
       const artifactRootAbs = path.resolve(ROOT, resolveArtifactRoot(settings));
-      const abs = path.resolve(artifactRootAbs, dir);
-      if (!abs.startsWith(artifactRootAbs)) return sendJson(res, 403, { error: "forbidden" });
+      const abs = security.resolveInside(artifactRootAbs, dir);
+      if (!abs) return sendJson(res, 403, { error: "forbidden" });
       const kneePath = path.join(abs, "sweep_aggregate", "degradation_knee.json");
       if (!fs.existsSync(kneePath)) return sendJson(res, 404, { error: "degradation_knee.json이 없습니다 - 한계점 탐색이 아니었거나 아직 끝나지 않았습니다." });
       try {
-        const knee = JSON.parse(fs.readFileSync(kneePath, "utf8"));
+        const kneeText = security.readFileInside(artifactRootAbs, kneePath);
+        if (kneeText == null) return sendJson(res, 403, { error: "forbidden" });
+        const knee = JSON.parse(kneeText);
         return sendJson(res, 200, knee);
       } catch (e) {
         return sendJson(res, 500, { error: `읽기 실패: ${e.message}` });
@@ -3532,15 +3866,17 @@ const server = http.createServer(async (req, res) => {
       const dir = url.searchParams.get("dir") || "";
       if (!dir) return sendJson(res, 400, { error: "dir이 필요합니다." });
       const artifactRootAbs = path.resolve(ROOT, resolveArtifactRoot(settings));
-      const abs = path.resolve(artifactRootAbs, dir);
-      if (!abs.startsWith(artifactRootAbs)) return sendJson(res, 403, { error: "forbidden" });
+      const abs = security.resolveInside(artifactRootAbs, dir);
+      if (!abs) return sendJson(res, 403, { error: "forbidden" });
       const historyPath = path.join(abs, "search_history.json");
       if (!fs.existsSync(historyPath)) {
         return sendJson(res, 404, { error: "search_history.json이 없습니다 - 적응형 탐색(max-concurrency-under-sla)이 아니었거나 아직 첫 반복이 끝나지 않았습니다." });
       }
       let history;
       try {
-        history = JSON.parse(fs.readFileSync(historyPath, "utf8"));
+        const historyText = security.readFileInside(artifactRootAbs, historyPath);
+        if (historyText == null) return sendJson(res, 403, { error: "forbidden" });
+        history = JSON.parse(historyText);
       } catch (e) {
         return sendJson(res, 500, { error: `읽기 실패: ${e.message}` });
       }
@@ -3560,8 +3896,9 @@ const server = http.createServer(async (req, res) => {
               abs, `search_iter_${String(it.iteration_idx).padStart(4, "0")}`,
               "profile_runs", "run_0001", "profile_export_aiperf.json"
             );
-            if (fs.existsSync(iterJsonPath)) {
-              const perIter = JSON.parse(fs.readFileSync(iterJsonPath, "utf8"));
+            const perIterText = security.readFileInside(artifactRootAbs, iterJsonPath);
+            if (perIterText != null) {
+              const perIter = JSON.parse(perIterText);
               const metricObj = perIter[slaFilter.metric_tag];
               if (metricObj && typeof metricObj[slaFilter.stat] === "number") {
                 point.slaMetricValue = metricObj[slaFilter.stat];
@@ -3586,18 +3923,24 @@ const server = http.createServer(async (req, res) => {
       const settings = loadSettings();
       const dir = url.searchParams.get("dir") || ".";
       const csvFile = url.searchParams.get("csv");
-      const abs = path.resolve(ROOT, settings.artifactRoot, dir);
-      if (!abs.startsWith(path.resolve(ROOT, settings.artifactRoot))) return sendJson(res, 403, { error: "forbidden" });
+      // 결과 루트 밖(.., 이름이 비슷한 형제 폴더, 심볼릭 링크/정션)을 막고, CSV는 이 실행 폴더에 실제로
+      // 속한 것(폴더 바로 아래 또는 sweep_aggregate/)만 읽는다 - security.js resolveInside/resolveRunCsv.
+      const artifactRootAbs = path.resolve(ROOT, settings.artifactRoot);
+      const abs = security.resolveInside(artifactRootAbs, dir);
+      if (!abs) return sendJson(res, 403, { error: "forbidden" });
+      if (!fs.existsSync(abs)) return sendJson(res, 404, { error: "결과 폴더가 없습니다." });
       let targetCsv = csvFile;
       if (!targetCsv) {
-        const entries = fs.readdirSync(abs).filter((f) => f.endsWith(".csv") && !f.includes("timeslices"));
-        targetCsv = entries[0];
+        targetCsv = security.listRunCsvFiles(abs).find((f) => !f.includes("/") && !f.includes("timeslices"));
       }
       if (!targetCsv) return sendJson(res, 404, { error: "no csv found" });
-      const csvText = fs.readFileSync(path.join(abs, targetCsv), "utf8");
+      const csvAbs = security.resolveRunCsv(abs, targetCsv);
+      if (!csvAbs) return sendJson(res, 403, { error: "이 실행에 속한 CSV가 아닙니다." });
+      const csvText = security.readFileInside(artifactRootAbs, csvAbs);
+      if (csvText == null) return sendJson(res, 403, { error: "forbidden" });
       let consoleText = null;
       const consoleFile = fs.readdirSync(abs).find((f) => f.endsWith("_console.txt") || f === "profile_export_console.txt");
-      if (consoleFile) consoleText = fs.readFileSync(path.join(abs, consoleFile), "utf8");
+      if (consoleFile) consoleText = security.maskText(security.readFileInside(artifactRootAbs, path.join(abs, consoleFile)), []);
       // 홈 화면 "오늘 배포로 느려졌나?"로 시작한 실행은 run_config.json에 비교 대상
       // 폴더(comparedAgainstDir)가 남아있다(startRun 주석 참고) - "지난 결과"에서 이
       // 실행을 나중에 다시 열어봐도 종합 분석에 "이건 비교용 재실행이었다"는 걸 알 수
@@ -3605,10 +3948,10 @@ const server = http.createServer(async (req, res) => {
       let comparedAgainst = null;
       let selfEnriched = null;
       try {
-        const snapshotPath = path.join(abs, RUN_CONFIG_SNAPSHOT_FILE);
-        if (fs.existsSync(snapshotPath)) {
-          const snapshot = JSON.parse(fs.readFileSync(snapshotPath, "utf8"));
-          if (snapshot.comparedAgainstDir) {
+        const snapshotText = security.readFileInside(artifactRootAbs, path.join(abs, RUN_CONFIG_SNAPSHOT_FILE));
+        if (snapshotText != null) {
+          const snapshot = JSON.parse(snapshotText);
+          if (snapshot.comparedAgainstDir && security.resolveInside(artifactRootAbs, String(snapshot.comparedAgainstDir))) {
             // 두 실행 다 같은 방식(enrichRunSummary, MLflow 기반 p95)으로 뽑아야 서로
             // 비교가 맞는다 - 이 CSV 요약 표는 p50/p90/p99만 있고 p95가 없어서(파서
             // parseSummaryCsv 확인), 비교용 수치는 따로 조회한다.
@@ -3638,55 +3981,76 @@ const server = http.createServer(async (req, res) => {
       const settings = loadSettings();
       const dir = url.searchParams.get("dir") || ".";
       const artifactRootAbs = path.resolve(ROOT, settings.artifactRoot);
-      const abs = path.resolve(artifactRootAbs, dir);
-      if (!abs.startsWith(artifactRootAbs)) return sendJson(res, 403, { error: "forbidden" });
+      const abs = security.resolveInside(artifactRootAbs, dir);
+      if (!abs) return sendJson(res, 403, { error: "forbidden" });
       const jsonlPath = resolveRequestFlowFile(abs);
+      if (jsonlPath && !security.resolveInside(artifactRootAbs, path.relative(artifactRootAbs, jsonlPath), { allowRoot: false })) {
+        return sendJson(res, 403, { error: "forbidden" });
+      }
       if (!jsonlPath) {
         return sendJson(res, 404, { error: "요청 단위 원시 기록(profile_export.jsonl)을 찾을 수 없습니다 - --export-level summary로 실행됐으면 시계열을 재구성할 수 없습니다." });
       }
-      let rawRecords;
-      try {
-        rawRecords = resultMerger.readJsonlRecords(jsonlPath);
-      } catch (e) {
-        return sendJson(res, 500, { error: `기록 파일을 읽는 중 오류: ${e.message}` });
-      }
-      const counted = rawRecords.filter(resultMerger.isCountedRecord);
+      // 요청 기록이 십수만 건(수백 MB)이어도 서버가 멈추지 않게: 파일은 스트림으로 한 줄씩 읽고(중간중간
+      // 이벤트 루프에 양보), 응답 JSON도 통째로 만들지 않고 레코드 묶음 단위로 나눠 쓴다.
       const units = {};
       const records = [];
       let rangeStartMs = null, rangeEndMs = null;
-      for (const r of counted) {
-        const meta = r.metadata || {};
-        const startNs = meta.request_start_ns;
-        if (typeof startNs !== "number") continue;
-        const startMs = startNs / 1e6;
-        const endNs = meta.request_end_ns;
-        const endMs = typeof endNs === "number" ? endNs / 1e6 : startMs;
-        if (rangeStartMs == null || startMs < rangeStartMs) rangeStartMs = startMs;
-        if (rangeEndMs == null || endMs > rangeEndMs) rangeEndMs = endMs;
-        const metricsIn = r.metrics || {};
-        const metricsOut = {};
-        for (const key of Object.keys(metricsIn)) {
-          const m = metricsIn[key];
-          if (!m || typeof m.value !== "number") continue;
-          metricsOut[key] = m.value;
-          if (!(key in units)) units[key] = m.unit || "";
-        }
-        records.push({ startMs, endMs, metrics: metricsOut });
+      try {
+        await resultMerger.forEachJsonlRecord(jsonlPath, (r) => {
+          if (!resultMerger.isCountedRecord(r)) return;
+          const meta = r.metadata || {};
+          const startNs = meta.request_start_ns;
+          if (typeof startNs !== "number") return;
+          const startMs = startNs / 1e6;
+          const endNs = meta.request_end_ns;
+          const endMs = typeof endNs === "number" ? endNs / 1e6 : startMs;
+          if (rangeStartMs == null || startMs < rangeStartMs) rangeStartMs = startMs;
+          if (rangeEndMs == null || endMs > rangeEndMs) rangeEndMs = endMs;
+          const metricsIn = r.metrics || {};
+          const metricsOut = {};
+          for (const key of Object.keys(metricsIn)) {
+            const m = metricsIn[key];
+            if (!m || typeof m.value !== "number") continue;
+            metricsOut[key] = m.value;
+            if (!(key in units)) units[key] = m.unit || "";
+          }
+          records.push({ startMs, endMs, metrics: metricsOut });
+        });
+      } catch (e) {
+        return sendJson(res, 500, { error: `기록 파일을 읽는 중 오류: ${e.message}` });
       }
       records.sort((a, b) => a.startMs - b.startMs);
-      return sendJson(res, 200, { rangeStartMs, rangeEndMs, records, units, recordCount: records.length });
+      await resultMerger.yieldToEventLoop();
+      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+      res.write(`{"rangeStartMs":${JSON.stringify(rangeStartMs)},"rangeEndMs":${JSON.stringify(rangeEndMs)},"units":${JSON.stringify(units)},"recordCount":${records.length},"records":[`);
+      const CHUNK = 2000;
+      for (let k = 0; k < records.length; k += CHUNK) {
+        const part = records.slice(k, k + CHUNK).map((r) => JSON.stringify(r)).join(",");
+        const ok = res.write((k ? "," : "") + part);
+        if (!ok) await new Promise((resolve) => res.once("drain", resolve));
+        else await resultMerger.yieldToEventLoop();
+        if (res.destroyed) return;
+      }
+      res.end("]}");
+      return;
     }
 
     if (req.method === "GET") return serveStatic(req, res, p);
 
     return sendJson(res, 404, { error: "not found" });
   } catch (e) {
-    return sendJson(res, 500, { error: e.message });
+    if (res.headersSent) { try { res.end(); } catch {} return; }
+    return sendJson(res, e.statusCode || 500, { error: e.message });
   }
 });
 
-server.listen(PORT, () => {
-  console.log(`[control-panel] listening on http://localhost:${PORT}`);
+server.listen(PORT, HOST, () => {
+  console.log(`[control-panel] listening on http://${HOST.includes(":") ? `[${HOST}]` : HOST}:${PORT}`);
+  if (accessControl.remoteEnabled) {
+    console.log(`[control-panel] 원격 접속 허용(${HOST}) - 다른 PC는 토큰이 있어야 접속할 수 있습니다.`);
+    console.log(`[control-panel] 관리자 토큰: ${process.env.CONTROL_PANEL_TOKEN ? "환경변수 CONTROL_PANEL_TOKEN" : accessControl.tokenFile}`);
+    console.log(`[control-panel] 접속 주소 예: http://<이 PC 주소>:${PORT}/?access_token=<토큰>`);
+  }
 });
 startScheduleChecker();
 

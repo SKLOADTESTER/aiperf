@@ -24,83 +24,121 @@
 // params로 그대로 쓴다 - 필드 추가는 물론 ctx.readFileBase64()로 파일을 읽어 A2A의
 // 멀티파트(parts) 배열에 얼마든지 끼워넣을 수 있다.
 //
-// vm 모듈은 강한 샌드박스가 아니다(탈출 가능한 우회가 있음) - 하지만 이건 인터넷에 노출된
-// 다중 사용자 서비스가 아니라 사용자 자신의 로컬 PC에서 사용자 자신이 작성한 스크립트를
-// 그 자신의 control-panel 프로세스 안에서 돌리는 것뿐이라(이미 그 프로세스가 그 사용자
-// 권한으로 파일시스템 전체에 접근 가능), 격리가 목적이 아니라 "일반 실수(문법 오류/무한
-// 루프)를 조용히 서버 전체에 영향 주지 않게 가두는" 정도의 안전장치로 충분하다.
+// 스크립트는 제어판 서버 프로세스가 아니라 별도 자식 프로세스(a2a-script-runner.js)에서 돈다. 그 프로세스는
+// Node 권한 모델로 "첨부 파일 폴더"만 읽을 수 있고, 쓰기·프로세스 실행·워커 생성이 막혀 있다. 제한 시간을
+// 넘기면 자식 프로세스를 실제로 종료한다(같은 프로세스 안의 Promise.race로는 동기 무한 루프를 끊을 수 없어서
+// 서버 전체가 멈췄다). 종료된 뒤 다음 요청이 오면 새로 띄운다.
 const vm = require("vm");
-const fsPromises = require("fs/promises");
 const path = require("path");
+const { fork } = require("child_process");
 
-// 같은 스크립트 문자열을 매 요청(부하테스트 중 수천 번)마다 다시 컴파일하면 낭비이므로
-// 컴파일 결과(함수)를 원본 소스 문자열 기준으로 캐싱한다. 사용자가 스크립트를 수정하면
-// 문자열 자체가 달라지므로 캐시 무효화 로직 없이도 자동으로 새 항목이 된다(예전 캐시는
-// 그냥 안 쓰일 뿐 - 서로 다른 스크립트가 몇 개 안 되는 이 용도엔 무해하다).
-const scriptFnCache = new Map(); // requestScript 원문 -> 컴파일된 함수
+const RUNNER_PATH = path.join(__dirname, "a2a-script-runner.js");
+// Node 22.13+/23+은 --permission, 20은 --experimental-permission.
+const PERMISSION_FLAG = process.allowedNodeEnvironmentFlags.has("--permission") ? "--permission" : "--experimental-permission";
 
+// 저장 시점 문법 검사 - 컴파일만 하고 실행하지 않는다(실행은 항상 자식 프로세스에서).
 function compileRequestScript(source) {
-  if (scriptFnCache.has(source)) return scriptFnCache.get(source);
-  let fn;
+  const wrapped = `(function() {
+return (
+${source}
+);
+})()`;
   try {
-    const sandbox = {};
-    vm.createContext(sandbox);
-    // 사용자는 "(text, ctx) => ({...})" 처럼 함수 표현식 하나만 작성한다 - 그 값을
-    // 그대로 돌려주는 즉시실행함수로 감싸서 vm에 넘긴다.
-    const wrapped = `(function() {\nreturn (\n${source}\n);\n})()`;
-    fn = vm.runInContext(wrapped, sandbox, { timeout: 1000, displayErrors: true });
+    new vm.Script(wrapped, { filename: "requestScript.js" });
   } catch (e) {
     throw new Error(`요청 스크립트 문법 오류: ${e.message}`);
   }
-  if (typeof fn !== "function") {
-    throw new Error(`요청 스크립트는 함수여야 합니다 (예: (text, ctx) => ({...})) - 현재 값의 타입: ${typeof fn}`);
+  return true;
+}
+
+class ScriptRunner {
+  constructor(attachmentDir) {
+    this.attachmentDir = path.resolve(attachmentDir);
+    this.child = null;
+    this.pending = new Map(); // id -> { resolve, reject, timer }
+    this.nextId = 1;
   }
-  scriptFnCache.set(source, fn);
-  return fn;
-}
-
-// 같은 파일을 요청마다(고동시성이면 수백~수천 번) 매번 새로 읽지 않도록 절대경로 기준으로
-// 캐싱한다 - fs.readFileSync를 쓰면 그 순간 이 Node 프로세스 전체(다른 실행 중인 요청들
-// 포함)가 멈추므로 항상 비동기 fs/promises만 쓴다. 같은 경로에 대한 동시 다발 요청이
-// 각자 파일을 또 읽지 않도록 Promise 자체를 캐싱해서 그 요청들이 같은 Promise를 공유하게
-// 한다(dedup). 읽기가 실패하면 캐시에서 지워서 다음 시도가 다시 읽어보게 한다(파일이
-// 나중에 생기는 경우 등을 위해 실패를 영구히 고정하지 않음).
-const fileBase64Cache = new Map(); // 절대경로 -> Promise<string(base64)>
-
-function makeReadFileBase64(rootDir) {
-  return function readFileBase64(filePath) {
-    const abs = path.resolve(rootDir || process.cwd(), String(filePath));
-    if (!fileBase64Cache.has(abs)) {
-      const p = fsPromises.readFile(abs).then((buf) => buf.toString("base64"));
-      p.catch(() => fileBase64Cache.delete(abs));
-      fileBase64Cache.set(abs, p);
-    }
-    return fileBase64Cache.get(abs).catch((e) => {
-      throw new Error(`요청 스크립트에서 파일을 읽지 못했습니다: ${abs} (${e.message})`);
+  _ensure() {
+    if (this.child && this.child.connected) return this.child;
+    const allowRead = (p) => `--allow-fs-read=${p}`;
+    const child = fork(RUNNER_PATH, [], {
+      execArgv: [PERMISSION_FLAG, allowRead(RUNNER_PATH), allowRead(this.attachmentDir + path.sep + "*"), allowRead(this.attachmentDir), "--no-warnings"],
+      stdio: ["ignore", "ignore", "pipe", "ipc"],
+      env: {}, // 서버 환경변수(토큰 등)를 넘기지 않는다
+      windowsHide: true,
     });
-  };
+    let stderr = "";
+    child.stderr.on("data", (d) => { stderr = (stderr + d).slice(-2000); });
+    child.on("message", (msg) => {
+      const job = msg && this.pending.get(msg.id);
+      if (!job) return;
+      this.pending.delete(msg.id);
+      clearTimeout(job.timer);
+      if (msg.ok) job.resolve(msg.result);
+      else job.reject(new Error(msg.error));
+    });
+    child.on("exit", (code, signal) => {
+      if (this.child === child) this.child = null;
+      const reason = new Error(`요청 스크립트 실행기가 종료됐습니다(${signal || code})${stderr ? ": " + stderr.trim().slice(-300) : ""}`);
+      for (const [id, job] of this.pending) {
+        if (job.child !== child) continue;
+        clearTimeout(job.timer);
+        this.pending.delete(id);
+        job.reject(job.killedByTimeout ? job.timeoutError : reason);
+      }
+    });
+    this.child = child;
+    return child;
+  }
+  run(source, text, requestBody, timeoutMs) {
+    const child = this._ensure();
+    const id = this.nextId++;
+    return new Promise((resolve, reject) => {
+      const job = { resolve, reject, child, timer: null, killedByTimeout: false, timeoutError: null };
+      job.timer = setTimeout(() => {
+        // 제한 시간 초과 - 이 자식 프로세스를 실제로 종료한다. 같은 프로세스에서 돌던 다른 요청도
+        // 함께 실패 처리된다(무한 루프면 어차피 그 요청들도 끝날 수 없다). 다음 요청은 새 프로세스로 간다.
+        job.killedByTimeout = true;
+        job.timeoutError = new Error(`요청 스크립트 실행이 ${timeoutMs}ms를 초과해 실행기를 종료했습니다.`);
+        for (const other of this.pending.values()) {
+          if (other.child === child && other !== job) {
+            other.killedByTimeout = true;
+            other.timeoutError = new Error(`같은 실행기에서 돌던 다른 요청 스크립트가 ${timeoutMs}ms를 초과해 실행기를 종료했습니다.`);
+          }
+        }
+        if (this.child === child) this.child = null;
+        try { child.kill("SIGKILL"); } catch {}
+      }, timeoutMs);
+      this.pending.set(id, job);
+      try {
+        child.send({ id, source, text, requestBody, attachmentDir: this.attachmentDir });
+      } catch (e) {
+        clearTimeout(job.timer);
+        this.pending.delete(id);
+        reject(new Error(`요청 스크립트 실행기에 보내지 못했습니다: ${e.message}`));
+      }
+    });
+  }
+  dispose() {
+    if (this.child) { try { this.child.kill("SIGKILL"); } catch {} this.child = null; }
+  }
 }
 
-// 스크립트 함수 자신은 vm 컴파일 시점(1000ms)과 별개로 얼마든지 오래(또는 무한히) 돌 수
-// 있다(예: 무한 루프, 응답 없는 파일 I/O) - 호출 자체에도 상한을 둬서 이 프록시 요청
-// 하나가 aiperf의 요청 타임아웃(기본 6시간)까지 통째로 붙드는 걸 막는다.
+const runners = new Map(); // attachmentDir -> ScriptRunner
+function getRunner(attachmentDir) {
+  const key = path.resolve(attachmentDir);
+  if (!runners.has(key)) runners.set(key, new ScriptRunner(key));
+  return runners.get(key);
+}
+process.on("exit", () => { for (const r of runners.values()) r.dispose(); });
+
+// 스크립트 함수 호출의 상한 - 이 프록시 요청 하나가 aiperf의 요청 타임아웃(기본 6시간)까지 붙들지 않게.
 const REQUEST_SCRIPT_TIMEOUT_MS = 5000;
 
 async function buildSendParamsFromScript(requestScript, text, ctx) {
-  const fn = compileRequestScript(requestScript);
-  const invoke = async () => {
-    let result = fn(text, ctx);
-    if (result && typeof result.then === "function") result = await result; // async 화살표 함수 지원
-    return result;
-  };
   let result;
   try {
-    result = await Promise.race([
-      invoke(),
-      new Promise((_, reject) =>
-        setTimeout(() => reject(new Error(`요청 스크립트 실행이 ${REQUEST_SCRIPT_TIMEOUT_MS}ms를 초과했습니다.`)), REQUEST_SCRIPT_TIMEOUT_MS)
-      ),
-    ]);
+    result = await getRunner(ctx.attachmentDir).run(requestScript, text, ctx.requestBody, ctx.timeoutMs || REQUEST_SCRIPT_TIMEOUT_MS);
   } catch (e) {
     throw new Error(`요청 스크립트 실행 오류: ${e.message}`);
   }
@@ -241,9 +279,11 @@ async function sendMessageAndPoll(agentConfig, text, opts = {}) {
   // 없는 필드를 보내면 엄격한 스키마 검증에서 오히려 거부될 위험만 있고 얻는 게 없음).
   let sendParams;
   if (agentConfig.requestScript && agentConfig.requestScript.trim()) {
+    if (!opts || !opts.attachmentDir) throw new Error("요청 스크립트의 첨부 파일 폴더가 지정되지 않았습니다.");
     const ctx = {
       requestBody: (opts && opts.requestBody) || null,
-      readFileBase64: makeReadFileBase64((opts && opts.rootDir) || process.cwd()),
+      attachmentDir: opts.attachmentDir,
+      timeoutMs: opts.scriptTimeoutMs,
     };
     sendParams = await buildSendParamsFromScript(agentConfig.requestScript, text, ctx);
   } else {
@@ -324,4 +364,4 @@ async function sendMessageAndPoll(agentConfig, text, opts = {}) {
   }
 }
 
-module.exports = { sendMessageAndPoll, getByPath, compileRequestScript };
+module.exports = { sendMessageAndPoll, getByPath, compileRequestScript, buildSendParamsFromScript, REQUEST_SCRIPT_TIMEOUT_MS };

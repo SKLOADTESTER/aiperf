@@ -1,0 +1,21 @@
+# 배포 ZIP/TAR에 절대 들어가면 안 되는 경로 (번들 루트 기준 상대 경로, '/' 구분, 대소문자 무시, 정규식 한 줄에 하나).
+# build-windows.ps1 / sync-control-panel.ps1 / build-linux.sh가 압축할 때 이 목록으로 거르고,
+# 압축이 끝난 뒤 아카이브 목록을 다시 이 목록으로 검사해 하나라도 걸리면 빌드를 실패시킨다.
+# 실행 결과 / 로그 / MLflow 기록
+^results/
+^artifacts/
+^logs/
+^mlflow_data/.
+^control-panel/artifacts/
+\.log$
+\.pid$
+# 운영 설정 · 인증 정보 · 레코딩(쿠키/토큰 포함 가능)
+^control-panel/data/runtime-settings\.json$
+^control-panel/data/schedules\.json$
+^control-panel/data/credentials\.json$
+^control-panel/data/access-token\.txt$
+^control-panel/data/recorded-configs/[^.]
+^control-panel/data/a2a-attachments/.
+^control-panel/data/.*\.tmp$
+(^|/)\.env$
+^hf_cache/(token|stored_tokens)$

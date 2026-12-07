@@ -28,12 +28,17 @@ services:
     restart: unless-stopped
 
   # 3. AIPerf 클라이언트
+  # 제어판 기본 결과 폴더(aiperf-repo/artifacts)를 컨테이너 /workspace/artifacts에 연결한다.
+  # 제어판은 결과 폴더 경로를 이 마운트 기준으로 바꿔서 넘긴다(server.js toContainerArtifactArgs).
   aiperf:
-    image: python:3.11-slim
+    build:
+      context: ..
+      dockerfile: docker/aiperf.Dockerfile
+    image: ares-aiperf:0.14.0
     container_name: aiperf
     working_dir: /workspace
     volumes:
-      - ./artifacts:/workspace/artifacts
+      - ../artifacts:/workspace/artifacts
     environment:
       - PYTHONUNBUFFERED=1
       - GIT_PYTHON_REFRESH=quiet

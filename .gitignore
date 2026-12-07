@@ -16,6 +16,10 @@ hf_cache/
 # 개인 실행 상태 · 민감 정보 (레코딩에는 쿠키/토큰이 들어갈 수 있음)
 control-panel/data/runtime-settings.json
 control-panel/data/schedules.json
+control-panel/data/credentials.json
+control-panel/data/access-token.txt
+control-panel/data/a2a-attachments/
+control-panel/data/*.tmp
 control-panel/data/recorded-configs/*
 !control-panel/data/recorded-configs/.gitkeep
 .env

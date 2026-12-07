@@ -55,6 +55,7 @@ powershell -ExecutionPolicy Bypass -File build-windows.ps1
    powershell -ExecutionPolicy Bypass -File start.ps1
    ```
 3. 브라우저에서 제어판 http://localhost:4500 에 접속합니다. MLflow는 http://localhost:5000 입니다.
+   제어판과 MLflow는 기본으로 이 PC에서만 접속됩니다. 다른 PC에서 쓰려면 `CONTROL_PANEL_HOST=0.0.0.0`(필요하면 `MLFLOW_HOST=0.0.0.0`)으로 실행하고, 실행 화면에 나오는 접속 토큰 주소로 들어갑니다. 토큰은 `CONTROL_PANEL_TOKEN`(관리자)과 `CONTROL_PANEL_VIEW_TOKEN`(조회 전용)으로 정할 수 있습니다.
 
 보안 오류로 실행되지 않으면 번들 폴더에서 `Get-ChildItem -Recurse | Unblock-File`을 실행한 뒤 다시 시도하세요.
 

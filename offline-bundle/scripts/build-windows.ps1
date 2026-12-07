@@ -2,6 +2,9 @@
 # 사용법: powershell -ExecutionPolicy Bypass -File build-windows.ps1
 param(
   [string]$PythonVersion = "3.11.9",
+  # 빌드 출력 폴더. 비우면 offline-bundle/dist. 이 폴더는 빌드 시작 때 지워지므로, 실제로 쓰고 있는 dist가 있으면
+  # 다른 폴더를 지정한다. ZIP은 이 폴더의 상위 폴더에 만든다.
+  [string]$OutDir = "",
   [string[]]$Tokenizers = @(
     "ibm-granite/granite-4.0-350m",
     "unsloth/Llama-3.2-3B-Instruct",
@@ -51,7 +54,8 @@ if ([string]::IsNullOrEmpty($ScriptDir)) {
 }
 Write-Host "  스크립트 디렉토리: $ScriptDir"
 $Root = Split-Path -Parent $ScriptDir             # offline-bundle/
-$Dist = Join-Path $Root "dist"                    # offline-bundle/dist  <- 최종 번들 루트
+$Dist = if ($OutDir) { [System.IO.Path]::GetFullPath($OutDir) } else { Join-Path $Root "dist" }  # 최종 번들 루트(기본 offline-bundle/dist)
+$ZipDir = Split-Path -Parent $Dist
 $RuntimeDir = Join-Path $Dist "runtime"
 $SitePackages = Join-Path $RuntimeDir "Lib\site-packages"
 $HfCache = Join-Path $Dist "hf_cache"
@@ -166,7 +170,7 @@ Write-Host "[7/7] control-panel / datasets 복사, 실행 스크립트 포함, �
 # sync-control-panel.ps1과 동일하게 robocopy /MIR로 복사한다 (Remove-Item 직후 Copy-Item을
 # 쓰면 삭제 반영 전에 복사가 시작돼 폴더가 중첩되는 경쟁 상태가 있었다).
 # runtime-settings.json은 코드가 아니라 실행 상태라 sync-control-panel.ps1과 같은 이유로 제외한다.
-robocopy (Join-Path $Root "..\control-panel") (Join-Path $Dist "control-panel") /MIR /XF "runtime-settings.json" /NFL /NDL /NJH /NJS | Out-Null
+robocopy (Join-Path $Root "..\control-panel") (Join-Path $Dist "control-panel") /MIR /XF "runtime-settings.json" "schedules.json" "credentials.json" "access-token.txt" "*.tmp" "*.log" /XD "a2a-attachments" "artifacts" /NFL /NDL /NJH /NJS | Out-Null
 if ($LASTEXITCODE -ge 8) { throw "control-panel 복사 실패 (robocopy 종료 코드 $LASTEXITCODE)" }
 if (Test-Path (Join-Path $Root "datasets")) {
   Copy-Item -Recurse -Force (Join-Path $Root "datasets") (Join-Path $Dist "datasets")
@@ -246,21 +250,14 @@ try { $gitCommit = (& git -C $RepoRoot rev-parse --short HEAD 2>$null) } catch {
 if ([string]::IsNullOrEmpty($gitCommit)) { $gitCommit = "unknown" }
 Invoke-Native (Join-Path $RuntimeDir "python.exe") @("-c", $infoSnippet, $Dist, $AppVersion, $nodeVersion, $gitCommit)
 
-$zipPath = Join-Path $Root "ares-offline-bundle-windows-v$AppVersion.zip"
+# 번들 aiperf CLI가 UI 옵션 스키마/requirements-lock과 맞는지 확인 - 어긋나면 배포본을 만들지 않는다.
+Invoke-Native (Join-Path $Dist "node\node.exe") @((Join-Path $Dist "control-panel\tools\check-cli-schema.js"), (Join-Path $RuntimeDir "python.exe"))
+
+$zipPath = Join-Path $ZipDir "ares-offline-bundle-windows-v$AppVersion.zip"
 Remove-Item $zipPath -ErrorAction SilentlyContinue
 # Compress-Archive는 1GB+/파일 수 많은 트리에서 종종 "Stream was not readable" 오류로
 # 일부 파일을 건너뛰고도 성공한 것처럼 끝내는 경우가 있어, .NET ZipFile API를 직접 사용한다.
-Add-Type -AssemblyName System.IO.Compression
-Add-Type -AssemblyName System.IO.Compression.FileSystem
-[System.IO.Compression.ZipFile]::CreateFromDirectory(
-  $Dist, $zipPath,
-  [System.IO.Compression.CompressionLevel]::Optimal,
-  $false
-)
-$fileCount = (Get-ChildItem -Recurse -File $Dist).Count
-$zipEntryCount = ([System.IO.Compression.ZipFile]::OpenRead($zipPath)).Entries.Count
-Write-Host "  검증: dist 파일 수=$fileCount, zip 엔트리 수=$zipEntryCount"
-if ($zipEntryCount -lt $fileCount) {
-  throw "압축 중 일부 파일이 누락되었습니다 (dist=$fileCount, zip=$zipEntryCount). 잠긴 파일이 있는지 확인하세요."
-}
+# 결과/로그/운영 설정/인증 정보는 bundle-exclude.txt로 거르고, 완성된 ZIP을 다시 검사한다(bundle-common.ps1).
+. (Join-Path $ScriptDir "bundle-common.ps1")
+New-BundleZip -Dist $Dist -ZipPath $zipPath -ScriptDir $ScriptDir
 Write-Host "완료: $zipPath"
